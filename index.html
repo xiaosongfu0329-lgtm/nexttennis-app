@@ -980,7 +980,8 @@
 // B161：flipPeak 改用窗口实测锚点求相邻四元数 dt；无锚点窗修正 137→138、346→348 两个跨段间隔。
 // B162：修打框图标不亮——固件 FRAME_HIT 使 QC=FAIL_FRAME_HIT，被当成"非有效窗"整窗作废。
 //   新增 isQcUsable（打框窗展示有效），打框窗只屏蔽球速，图标/识别项/连击不中断。
-const APP_BUILD = "APP-Step5-B162-20261128";
+// B163：三段扇面改为按动作相位切分（累计竖直轴转角的极值），fan 改为全程 0..末 且等于三段之和。
+const APP_BUILD = "APP-Step5-B163-20261129";
 // B127 说明：①方案 A——volTier 口径 A 用 post_deg 个人基线判随挥「偏小/正常/偏大」（原 post_tier 恒 null）；
 //   vol 基线存储 v2 {正手:{pre:[],post:[]}}（volLoadBase 兼容 v1：旧数字全归 pre，post 冷启动）；
 //   volCheckCue 改为引拍或随挥任一「偏小」计入（同侧 8 窗 ≥3 次触发，冷却 5 窗）；ftNum 数值行加随挥基线。
@@ -1318,9 +1319,9 @@ function segRates(w = currentWindow) {
 //        挥拍平面倾角、拍面翻转速度 + 节奏。全部只依赖该窗四元数，无固件改动。
 // =====================================================================
 const QM = {
-  BACK_A: 84, BACK_B: 138,      // 引拍段 −500~−50ms
-  FWD_A: 138, FWD_B: 187,       // 前挥段 −50~0ms
-  FOLLOW_A: 224, FOLLOW_B: 375, // 随挥段 +40~+400ms
+  // [B163] 三段改为按动作相位切分，不再用固定索引窗（旧 84-138/138-187/224-375
+  // 会把换向点切在段内，且 37% 的球前挥段在 T0 之前就结束）。
+  // 边界由「绕竖直轴累计转角」C(k) 推出：换向点=最低点，引拍起点=其前的最高点。
   // 窗口时间轴非均匀：0..137 宏观 120Hz，138..347 微观 960Hz，348..395 宏观 120Hz
   idxMs(i) {
     if (i <= 137) return i * 8.3333;
@@ -1376,6 +1377,31 @@ const QM = {
     }
     return s;
   },
+  // 相位切分：返回四元数索引 {kStart 引拍起点, kMin 引拍到底(换向), kT0 击球, kEnd 随挥结束}
+  phase(w, t0) {
+    const q = w && w.meta && w.meta.quat;
+    if (!q) return null;
+    const N = PROTO.QUAT.count;
+    const C = new Float64Array(N);                 // C[k] = 0..k 的竖直轴累计转角
+    for (let k = 0; k < N - 1; k++) {
+      const qr = quatMul(
+        [q[k * 4 + 4], q[k * 4 + 5], q[k * 4 + 6], q[k * 4 + 7]],
+        quatConj([q[k * 4], q[k * 4 + 1], q[k * 4 + 2], q[k * 4 + 3]]));
+      let ww = qr[0], zz = qr[3];
+      if (ww < 0) { ww = -ww; zz = -zz; }
+      C[k + 1] = C[k] + 2 * Math.atan2(zz, ww) * 180 / Math.PI;
+    }
+    const kT0 = Math.max(2, Math.min(N - 1, quatKForIdx(t0)));
+    // 换向点：T0 之前 C 的最低点；应落在 T0 前 12~30 个四元数步（≈110~280ms），否则回退
+    let kMin = 0, lo = Infinity;
+    for (let k = 0; k <= kT0; k++) if (C[k] < lo) { lo = C[k]; kMin = k; }
+    if (kMin > kT0 - 12 || kMin < kT0 - 30) kMin = kT0 - 19;
+    if (kMin < 1) kMin = 1;
+    // 引拍起点：换向点之前 C 的最高点；等于 0 表示引拍起于窗口之前（该段为下界）
+    let kStart = 0, hi = -Infinity;
+    for (let k = 0; k <= kMin; k++) if (C[k] > hi) { hi = C[k]; kStart = k; }
+    return { kStart, kMin, kT0, kEnd: N - 1, C };
+  },
 };
 
 function qmCompute(w) {
@@ -1396,15 +1422,19 @@ function qmCompute(w) {
     faceStd = Math.sqrt(vals.reduce((a, b) => a + (b - mean) * (b - mean), 0) / vals.length);
   }
 
-  const back = QM.sweep(QM.BACK_A, QM.BACK_B, w);
-  const fwd = QM.sweep(QM.FWD_A, QM.FWD_B, w);
-  const follow = QM.sweep(QM.FOLLOW_A, QM.FOLLOW_B, w);
-  const fan = QM.sweep(QM.BACK_A, QM.FOLLOW_B, w);
-  const plane = QM.axisTilt(quatAtIdx(w, QM.FWD_A), quatAtIdx(w, QM.FWD_B));
+  const ph = QM.phase(w, t0);
+  let back = null, fwd = null, follow = null, fan = null, plane = null;
+  if (ph) {
+    back   = ph.C[ph.kMin] - ph.C[ph.kStart];   // 引拍：起点 → 到底
+    fwd    = ph.C[ph.kT0]  - ph.C[ph.kMin];     // 前挥：到底 → 击球
+    follow = ph.C[ph.kEnd] - ph.C[ph.kT0];      // 随挥：击球 → 窗末
+    fan    = ph.C[ph.kEnd] - ph.C[ph.kStart];   // 全程 = 三段之和（段间无缝）
+    plane  = QM.axisTilt(quatAtIdx(w, idxForQuatK(ph.kMin)), quatAtIdx(w, idxForQuatK(ph.kT0)));
+  }
 
   // 拍面翻转速度：绕拍柄轴(−Z)的角速度峰值（度/秒）
   let flipPeak = null;
-  const kA = quatKForIdx(QM.BACK_A), kB = Math.min(PROTO.QUAT.count - 2, quatKForIdx(QM.FOLLOW_B));
+  const kA = 0, kB = PROTO.QUAT.count - 2;    // 全程扫一遍取峰值（慢动作不会产生高值）
   for (let k = kA; k <= kB; k++) {
     const q0 = [q[k * 4], q[k * 4 + 1], q[k * 4 + 2], q[k * 4 + 3]];
     const q1 = [q[k * 4 + 4], q[k * 4 + 5], q[k * 4 + 6], q[k * 4 + 7]];
@@ -1419,10 +1449,17 @@ function qmCompute(w) {
     if (flipPeak == null || dps > flipPeak) flipPeak = dps;
   }
 
-  const backMs = QM.idxMs(QM.BACK_B) - QM.idxMs(QM.BACK_A);
-  const fwdMs = QM.idxMs(QM.FWD_B) - QM.idxMs(QM.FWD_A);
-  const followMs = QM.idxMs(QM.FOLLOW_B) - QM.idxMs(QM.FOLLOW_A);
-  return { face, faceStd, back, fwd, follow, fan, plane, flipPeak, backMs, fwdMs, followMs };
+  // 节奏：由相位边界 + 实测 dt 累加；引拍起点落在窗口外时 backMs 不可测
+  const phMs = (ka, kb) => {
+    let s = 0;
+    for (let k = ka; k < kb; k++) s += QM.quatDtMs(k, w);
+    return s;
+  };
+  const backMs = ph ? phMs(ph.kStart, ph.kMin) : 0;
+  const fwdMs = ph ? phMs(ph.kMin, ph.kT0) : 0;
+  const followMs = ph ? phMs(ph.kT0, ph.kEnd) : 0;
+  const backKnown = !!ph && ph.kStart > 0;
+  return { face, faceStd, back, fwd, follow, fan, plane, flipPeak, backMs, backKnown, fwdMs, followMs, phase: ph };
 }
 
 function qmSet(id, txt) { const el = $(id); if (el) el.textContent = txt; }
@@ -1442,7 +1479,7 @@ function qmRender(w) {
   qmSet("qmFan", f1(m.fan));
   qmSet("qmPlane", f1(m.plane));
   qmSet("qmFlip", m.flipPeak == null ? "—" : m.flipPeak.toFixed(0) + "°/s");
-  qmSet("qmRhythm", `${m.backMs.toFixed(0)} / ${m.fwdMs.toFixed(0)} / ${m.followMs.toFixed(0)} ms`);
+  qmSet("qmRhythm", `${m.backKnown ? m.backMs.toFixed(0) : "—"} / ${m.fwdMs.toFixed(0)} / ${m.followMs.toFixed(0)} ms`);
 }
 
 function qmCsv(ws) {
