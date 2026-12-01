@@ -1,5 +1,5 @@
 // Nexttennis V101 Service Worker — app shell cache for offline PWA
-const CACHE = "nexttennis-v82";   // B145：取消过热自动停止（热状态仅记录）
+const CACHE = "nexttennis-v83";   // B164：视频优先直接录 MP4；转封装丢 Opus 音轨也要出 MP4
 const SHELL = [
   "./",
   "./index.html",
