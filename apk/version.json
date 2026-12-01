@@ -1,6 +1,6 @@
 {
-  "build": 141,
-  "version": "0.2.0-B141",
-  "apk": "https://xiaosongfu0329-lgtm.github.io/nexttennis-app/apk/Nexttennis-B141.apk",
-  "note": "热保护 + 自动分段：热状态≥3 持续60s 或到 4 立即收尾落盘暂停录制，降到≤2 自动续录；每5分钟切段、间隔10s；采集页不再全屏取景（保留分栏，压低亮度）"
+  "build": 164,
+  "version": "0.2.0-B164",
+  "apk": "https://github.com/xiaosongfu0329-lgtm/nexttennis-app/raw/main/apk/Nexttennis-B164.apk",
+  "note": "B164：视频优先直接录 MP4；转封装 Opus 音轨改丢弃；关闭原生双路录音；蓝牙扫描降档；屏幕按需常亮"
 }
