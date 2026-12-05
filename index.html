@@ -275,23 +275,29 @@
   /* B141：取消「取景铺满整页」——录制时也保留附图的分栏版式（画面固定框 + 计数/设置面板），
      亮着的像素少了，屏幕功耗与整机进热随之下降，也便于随时看面板改设置。预览仍 contain 不裁切。 */
   /* ===== 2026-11-16 B125：左侧页边栏 + 首页判决改版 ===== */
-  body { display: grid; grid-template-columns: 42px minmax(0, 1fr);
+  body { display: grid; grid-template-columns: 32px minmax(0, 1fr);
          grid-template-areas: "nav head" "nav main"; align-content: start; }
   header { grid-area: head; }
   .page { grid-area: main; }
   nav.tabs { grid-area: nav; display: flex; flex-direction: column; justify-content: flex-end;
-             gap: 6px; padding: 10px 4px; border-bottom: 0; border-right: 1px solid var(--border);
+             gap: 6px; padding: 8px 3px; border-bottom: 0;
+             border-right: 1px solid rgba(148,163,184,.12);
+             background: linear-gradient(180deg, rgba(7,12,22,.35), rgba(7,12,22,.82));
              position: sticky; top: 0; height: 100dvh; }
-  nav.tabs .tab { flex: none; width: 100%; min-height: 66px; border: 0; border-radius: 8px;
-                  padding: 10px 1px; font-size: 13px; font-weight: 700; line-height: 1.1;
-                  letter-spacing: 2px; color: #0d1117;
-                  writing-mode: vertical-rl; text-orientation: upright; }
-  nav.tabs .tab[data-page="page1"] { background: #22c55e; }
-  nav.tabs .tab[data-page="page7"] { background: #a78bfa; }
-  nav.tabs .tab[data-page="page6"] { background: #f5b301; }
-  nav.tabs .tab[data-page="page5"] { background: #58a6ff; }
-  nav.tabs .tab[data-page="page3"] { background: #e6edf3; }
-  nav.tabs .tab.active { outline: 2px solid #fff; outline-offset: -3px; }
+  nav.tabs .tab { flex: none; width: 100%; min-width: 0; max-width: 100%; min-height: 58px;
+                  border-radius: 8px; border: 1px solid rgba(148,163,184,.10);
+                  background: rgba(22,32,51,.50); overflow: hidden;
+                  padding: 8px 0; font-size: 12px; font-weight: 700; line-height: 1.1;
+                  letter-spacing: 0; color: #94A3B8;
+                  writing-mode: vertical-rl; text-orientation: upright;
+                  transition: color .15s, background .15s, border-color .15s, box-shadow .15s; }
+  nav.tabs .tab:hover { color: #CBD5E1; background: rgba(30,41,59,.72);
+                        border-color: rgba(148,163,184,.22); }
+  nav.tabs .tab.active { color: #D9F99D; background: rgba(163,230,53,.14);
+                         border-color: rgba(163,230,53,.55);
+                         box-shadow: 0 0 12px rgba(163,230,53,.12),
+                                     inset 0 0 0 1px rgba(163,230,53,.12);
+                         outline: none; }
   @media (orientation: landscape) {
     body.capPage { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "main"; }
   }
@@ -432,9 +438,242 @@
   .tell.bad { color: #ef4444; border-color: #ef4444; box-shadow: 0 0 12px rgba(239,68,68,.55); }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden;
              clip: rect(0 0 0 0); white-space: nowrap; }
+
+  /* ===== 2026-12-05 首页按设计稿重排（单屏 HUD 卡片流） ===== */
+  body.homePage header { display: none; }
+  body.homePage { grid-template-rows: 0 minmax(0, 1fr); min-height: 100vh; min-height: 100dvh; }
+  #page1.active { background: radial-gradient(1200px 620px at 50% -8%, #16243C 0%, #070C16 56%, #04070D 100%); }
+  .hm-app { max-width: 430px; margin: 0 auto; padding: 2px 0 10px;
+            display: flex; flex-direction: column; gap: 9px; color: #E5E7EB; }
+  .hm-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .hm-player { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1; }
+  .hm-avatar { min-width: 72px; height: 44px; padding: 0 10px; border-radius: 14px;
+               background: linear-gradient(145deg, rgba(163,230,53,.18), rgba(163,230,53,.06));
+               border: 1.5px solid rgba(163,230,53,.72); display: flex; align-items: center;
+               justify-content: center; font-size: 15px; font-weight: 800; color: #A3E635;
+               white-space: nowrap; letter-spacing: .02em; flex: none;
+               box-shadow: 0 0 0 1px rgba(163,230,53,.08) inset, 0 0 14px rgba(163,230,53,.10); }
+  .hm-pinfo { min-width: 0; text-align: left; }
+  .hm-pinfo small { display: block; color: #94A3B8; font-size: 9.5px; white-space: nowrap;
+                    overflow: hidden; text-overflow: ellipsis; }
+  .hm-pinfo { position: relative; padding-right: 10px; flex: 1; min-width: 0; }
+  .hm-pinfo .chev, .hm-setup-chip .chev { color: #64748B; flex: none; }
+  .hm-pinfo .chev { position: absolute; right: 0; top: 50%; transform: translateY(-50%);
+                    font-size: 16px; line-height: 1; }
+  .hm-setup-chip.locked { opacity: .78; }
+  .hm-setup-chip .lock { width: 11px; height: 11px; color: #64748B; margin-left: 1px; flex: none; }
+  .hm-setup-chip .lock svg { width: 11px; height: 11px; display: block; }
+  .hm-bt { display: inline-flex; align-items: center; gap: 5px; min-height: 0; min-width: 0;
+           padding: 5px 8px; border-radius: 999px; font-family: inherit; font-size: 10px;
+           border: 1px solid rgba(163,230,53,.35); background: rgba(163,230,53,.14);
+           color: #D9F99D; white-space: nowrap; flex: none; }
+  .hm-bt.off { border-color: rgba(148,163,184,.22); background: rgba(22,32,51,.7); color: #94A3B8; }
+  .hm-bt svg { width: 12px; height: 12px; flex: none; }
+  .hm-mini-row { display: flex; align-items: center; gap: 7px; font-size: 10px;
+                 color: #94A3B8; padding: 0 2px; }
+  .hm-mf { width: 16px; height: 16px; border-radius: 5px; background: rgba(251,146,60,.14);
+           color: #FB923C; display: grid; place-items: center; flex: none; }
+  .hm-mf svg { width: 11px; height: 11px; }
+  .hm-mini-row b { color: #E5E7EB; font-size: 10.5px; }
+  .hm-sep { width: 1px; height: 10px; background: rgba(148,163,184,.28); }
+  .hm-ml-auto { margin-left: auto; color: #64748B; white-space: nowrap; }
+  .hm-setup { display: flex; align-items: center; gap: 6px; }
+  .hm-setup-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 0;
+                   border: 1px solid rgba(148,163,184,.16); background: rgba(22,32,51,.72);
+                   color: #CBD5E1; font-size: 10.5px; padding: 6px 9px; border-radius: 999px;
+                   white-space: nowrap; }
+  .hm-setup-chip .ico { width: 14px; height: 14px; display: grid; place-items: center;
+                        color: #A3E635; flex: none; }
+  .hm-setup-chip svg { width: 13px; height: 13px; }
+  .hm-pause { margin-left: auto; width: 30px; height: 30px; border-radius: 50%; min-height: 0;
+              min-width: 0; padding: 0; border: 1px solid rgba(148,163,184,.16);
+              background: rgba(22,32,51,.72); color: #E5E7EB; display: grid; place-items: center; flex: none; }
+  .hm-pause svg { width: 13px; height: 13px; }
+  .hm-pause.on { color: #A3E635; border-color: rgba(163,230,53,.45); }
+  .hm-progress { padding: 12px 14px 10px; border-radius: 18px;
+                 background: linear-gradient(170deg, rgba(22,32,51,.96), rgba(11,18,32,.96));
+                 border: 1px solid rgba(148,163,184,.16); }
+  .hm-prog-top { display: flex; align-items: baseline; gap: 6px; }
+  .hm-big-num { font-size: 42px; font-weight: 800; line-height: .95; letter-spacing: -.04em;
+                color: #F1F5F9; font-variant-numeric: tabular-nums; }
+  .hm-den { font-size: 11px; color: #94A3B8; }
+  .hm-state { margin-left: auto; font-size: 9px; color: #A3E635;
+              border: 1px solid rgba(163,230,53,.3); background: rgba(163,230,53,.14);
+              padding: 3px 7px; border-radius: 999px; white-space: nowrap; }
+  .hm-state.live { color: #FED7AA; border-color: rgba(251,146,60,.3); background: rgba(251,146,60,.14); }
+  .hm-bar { height: 9px; border-radius: 99px; background: rgba(148,163,184,.14);
+            margin: 9px 0 7px; overflow: hidden; }
+  .hm-bar i { display: block; height: 100%; width: 0; border-radius: 99px;
+              background: linear-gradient(90deg, #65A30D, #A3E635);
+              box-shadow: 0 0 16px rgba(163,230,53,.35); transition: width .3s ease; }
+  .hm-prog-sub { display: flex; justify-content: space-between; font-size: 10px; color: #94A3B8; }
+  .hm-prog-sub b { color: #E5E7EB; }
+  .hm-combo { display: flex; align-items: center; justify-content: center; gap: 10px; }
+  .hm-combo.is-idle .hm-bolt { background: rgba(148,163,184,.08); color: #64748B; box-shadow: none; }
+  .hm-combo.is-idle .hm-combo-num { color: #64748B; font-size: 32px; }
+  .hm-combo.is-idle .hm-combo-hint { color: #64748B; border-color: rgba(148,163,184,.18);
+    background: rgba(148,163,184,.06); }
+  .hm-bolt { width: 38px; height: 38px; border-radius: 12px; background: rgba(251,146,60,.14);
+             color: #FB923C; display: grid; place-items: center; flex: none;
+             box-shadow: 0 0 26px rgba(251,146,60,.16); }
+  .hm-bolt svg { width: 20px; height: 20px; }
+  .hm-combo-num { font-size: 38px; font-weight: 800; letter-spacing: -.04em; line-height: 1;
+                  font-variant-numeric: tabular-nums; }
+  .hm-combo-lbl { font-size: 13px; color: #94A3B8; }
+  .hm-combo-hint { font-size: 9.5px; color: #FB923C; border: 1px solid rgba(251,146,60,.3);
+                   background: rgba(251,146,60,.14); padding: 4px 8px; border-radius: 999px;
+                   margin-left: 2px; white-space: nowrap; }
+  .hm-speed-row { position: relative; height: 176px; display: flex; align-items: center;
+                  justify-content: center; flex: none; }
+  .hm-gauge { position: relative; width: 164px; height: 164px; z-index: 2; border-radius: 50%;
+              background: radial-gradient(circle at 50% 56%, #1C130E 0%, #0B0F17 64%, #0F172A 100%);
+              box-shadow: 0 0 0 1px rgba(255,255,255,.055) inset, 0 10px 28px rgba(0,0,0,.74),
+                          0 0 20px rgba(249,115,22,.10); }
+  .hm-gauge svg { width: 100%; height: 100%; display: block; }
+  /* 三圆表：暖橙渐变厚环 + 黑色分隔刻度（1:1 复刻设计稿） */
+  .hm-gauge .speed-track, .hm-mini .speed-track { fill: none; stroke: rgba(251,146,60,.08); stroke-width: 17; }
+  .hm-gauge .speed-ring, .hm-mini .speed-ring { fill: none; stroke-width: 17; }
+  .hm-gauge .speed-ticks line, .hm-mini .speed-ticks line { stroke: #07090D; stroke-width: 1.6; stroke-linecap: butt; }
+  .hm-mini .speed-track { stroke-width: 10; }
+  .hm-mini .speed-ring { stroke-width: 10; opacity: .82; }
+  .hm-mini .speed-ticks line { stroke-width: 1.2; }
+  .hm-gauge.is-idle .speed-ring, .hm-mini.is-idle .speed-ring { opacity: .2; }
+  .hm-gauge .speed-scale { fill: #FFF7ED; font-size: 10px; font-weight: 800; letter-spacing: -.02em; }
+  .hm-gauge-center { position: absolute; inset: 0; display: flex; flex-direction: column;
+                     align-items: center; justify-content: center; pointer-events: none; }
+  .hm-gauge-center .u { font-size: 10.5px; color: #F8FAFC; letter-spacing: .02em; margin-bottom: 3px; }
+  .hm-gauge-center b { font-size: 42px; font-weight: 800; line-height: 1; color: #fff;
+                       letter-spacing: -.05em; font-variant-numeric: tabular-nums;
+                       text-shadow: 0 0 22px rgba(255,196,130,.22), 0 2px 6px rgba(0,0,0,.55); }
+  .hm-gauge-center b.dash { font-size: 30px; color: #64748B; font-weight: 700; text-shadow: none; }
+  .hm-gauge-center small { font-size: 8px; color: #A8A29E; margin-top: 6px; }
+  .hm-mini { position: absolute; top: 35px; width: 106px; height: 106px; z-index: 1; border-radius: 50%;
+             background: radial-gradient(circle at 50% 56%, #1C130E 0%, #0B0F17 68%, #0F172A 100%);
+             box-shadow: 0 0 0 1px rgba(255,255,255,.05) inset, 0 6px 18px rgba(0,0,0,.68); }
+  .hm-mini.left { left: 6px; } .hm-mini.right { right: 6px; }
+  .hm-mini svg { width: 100%; height: 100%; display: block; }
+  .hm-mini-val { position: absolute; inset: 0; display: flex; flex-direction: column;
+                 align-items: center; justify-content: center; pointer-events: none; }
+  .hm-mini-val .lbl { font-size: 8px; color: #CBD5E1; margin-bottom: 2px; letter-spacing: .04em; }
+  .hm-mini-val b { font-size: 23px; line-height: 1; font-weight: 800; color: #FFF7ED;
+                   letter-spacing: -.04em; text-shadow: 0 0 14px rgba(255,196,130,.2); }
+  .hm-mini-val b.idle { color: #64748B; font-weight: 700; text-shadow: none; }
+  .hm-mini-val small { font-size: 6.5px; color: #94A3B8; margin-top: 4px; }
+  .hm-warn { position: absolute; top: 0; right: 6px; z-index: 3; display: flex;
+             flex-direction: column; align-items: flex-end; gap: 2px; }
+  .hm-warn-label { font-size: 7.5px; letter-spacing: .06em; color: #64748B; line-height: 1; }
+  .hm-warn-row { display: flex; gap: 4px; }
+  .hm-warn-ico { width: 24px; height: 24px; display: flex; align-items: center;
+                 justify-content: center; border-radius: 6px; background: rgba(8,12,20,.92);
+                 border: 1px solid currentColor; box-shadow: 0 0 8px rgba(0,0,0,.5), 0 0 8px currentColor; }
+  .hm-warn-ico svg { width: 17px; height: 17px; display: block; }
+  .hm-warn-ico.red { color: #EF4444; background: rgba(239,68,68,.12);
+                     border-color: rgba(239,68,68,.6); box-shadow: 0 0 8px rgba(239,68,68,.26); }
+  .hm-warn-ico.yellow { color: #FACC15; background: rgba(250,204,21,.10);
+                        border-color: rgba(250,204,21,.5); box-shadow: 0 0 8px rgba(250,204,21,.18); }
+  .hm-warn-ico.idle { color: #64748B; background: rgba(8,12,20,.75);
+                      border-color: rgba(148,163,184,.18); box-shadow: none; opacity: .55; }
+  .hm-stats { display: flex; justify-content: space-between; gap: 2px; padding: 9px 2px 4px;
+              border-top: 1px solid rgba(148,163,184,.08); }
+  .hm-stat { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+  .hm-ring { position: relative; width: 54px; height: 54px; }
+  .hm-ring svg { width: 100%; height: 100%; display: block; }
+  .hm-strack { fill: none; stroke: rgba(255,255,255,.12); stroke-width: 4.5; stroke-linecap: round; }
+  .hm-sfill, .stat-tail { fill: none; stroke: #FB923C; stroke-width: 4.5; stroke-linecap: round;
+                          filter: drop-shadow(0 0 3px rgba(251,146,60,.35)); }
+  .stat-dot { fill: #FFF7ED; filter: drop-shadow(0 0 2px rgba(255,247,237,.7)); }
+  .hm-ring b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+               font-size: 12px; font-weight: 800; letter-spacing: -.03em; color: #FFF;
+               line-height: 1; white-space: nowrap; }
+  .hm-ring b.long { font-size: 10.5px; }
+  .hm-ring b.good { color: #A3E635; }
+  .hm-stat span { font-size: 8px; color: #94A3B8; white-space: nowrap; line-height: 1; }
+  .hm-result { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; padding: 0 2px; }
+  .hm-hand { font-size: 12px; font-weight: 700; margin-right: 2px; }
+  .hm-badge { font-size: 9px; padding: 3px 7px; border-radius: 999px; white-space: nowrap; }
+  .hm-badge.lime { background: #A3E635; color: #0B1220; font-weight: 700; }
+  .hm-badge.outline { border: 1px solid rgba(163,230,53,.4); color: #D9F99D; background: rgba(163,230,53,.14); }
+  .hm-badge.warn { border: 1px solid rgba(251,146,60,.4); color: #FED7AA; background: rgba(251,146,60,.14); }
+  .hm-badge.muted { border: 1px solid rgba(148,163,184,.16); color: #64748B; background: rgba(148,163,184,.06); }
+  .hm-cmp { margin-left: auto; font-size: 9px; color: #64748B; white-space: nowrap; }
+  .hm-cmp b { color: #A3E635; font-weight: 700; }
+  .hm-tip { display: none; }
+  .hm-recent { display: flex; align-items: center; gap: 6px; font-size: 9px; color: #94A3B8; padding: 0 2px; }
+  #recentDots { display: flex; gap: 4px; }
+  .hm-r-dot { width: 18px; height: 5px; border-radius: 99px; background: rgba(148,163,184,.18); display: block; }
+  .hm-r-dot.ok { background: #A3E635; }
+  .hm-r-dot.bad { background: #FB923C; }
+  .hm-recent .note { margin-left: auto; color: #64748B; }
+  .hm-hud { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; text-align: center; }
+  .hm-hud div { padding: 8px 4px; border-radius: 12px; background: rgba(22,32,51,.65);
+                border: 1px solid rgba(148,163,184,.18); }
+  .hm-hud small { display: block; font-size: 9px; color: #94A3B8; }
+  .hm-hud b { display: block; font-size: 15px; margin-top: 2px; color: #E5E7EB;
+              font-variant-numeric: tabular-nums; }
+  .hm-injury { padding: 9px 2px 0; border-top: 1px solid rgba(148,163,184,.08); margin-top: 5px; }
+  .hm-injury-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .hm-injury-head span:first-child { font-size: 9.5px; color: #CBD5E1; }
+  .hm-injury-status { font-size: 9.5px; font-weight: 800; }
+  .hm-injury-status.low { color: #4ADE80; }
+  .hm-injury-status.mid { color: #FACC15; }
+  .hm-injury-status.high { color: #F87171; }
+  .hm-injury-bar { position: relative; display: flex; gap: 3px; height: 12px; border-radius: 999px; }
+  .hm-injury-bar i { flex: 1; height: 12px; border-radius: 999px; display: block; }
+  .hm-injury-bar .green { background: linear-gradient(90deg, #16A34A, #4ADE80); }
+  .hm-injury-bar .yellow { background: linear-gradient(90deg, #EAB308, #FACC15); }
+  .hm-injury-bar .red { background: linear-gradient(90deg, #F97316, #EF4444); }
+  #injuryDot { position: absolute; top: 50%; left: 18%; width: 5px; height: 20px; border-radius: 999px;
+               background: #FFF; transform: translate(-50%, -50%);
+               box-shadow: 0 0 0 1px rgba(0,0,0,.55), 0 0 10px rgba(255,255,255,.9); transition: left .3s; }
+  .hm-injury-legend { display: flex; margin-top: 6px; }
+  .hm-injury-legend span { flex: 1; text-align: center; font-size: 7px; color: #64748B; letter-spacing: .04em; }
+  .hm-btns { display: grid; grid-template-columns: 1.35fr .9fr; gap: 8px; margin-top: 2px; }
+  .hm-btn { border: none; border-radius: 14px; font-family: inherit; min-height: 0; padding: 10px 8px;
+            line-height: 1.15; cursor: pointer; touch-action: manipulation; user-select: none; }
+  .hm-btn-primary { background: #A3E635; color: #0B1220; font-weight: 800; font-size: 14px;
+                    box-shadow: 0 12px 30px rgba(163,230,53,.18); }
+  .hm-btn-primary small { display: block; font-size: 9px; font-weight: 600; opacity: .65; margin-top: 2px; }
+  .hm-btn-ghost { border: 1px solid rgba(148,163,184,.28); background: transparent; color: #E5E7EB;
+                  font-weight: 400; font-size: 13px; }
+  .hm-more { margin-top: 4px; }
+  #page1 details.hm-more > summary { background: transparent; border: 0; color: #475569;
+    font-size: 9.5px; padding: 4px 2px; border-radius: 0; text-align: center; }
+  #hmToast { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%);
+             background: rgba(10,18,26,.94); border: 1px solid rgba(163,230,53,.4);
+             color: #D9F99D; padding: 8px 14px; border-radius: 999px; font-size: 12px;
+             opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 9999; white-space: nowrap; }
+  #hmToast.on { opacity: 1; }
+  @media (max-width: 360px) {
+    .hm-gauge { width: 154px; height: 154px; }
+    .hm-mini { width: 98px; height: 98px; top: 36px; }
+    .hm-mini-val b { font-size: 20px; }
+    .hm-speed-row { height: 166px; }
+  }
 </style>
 </head>
-<body>
+<body class="homePage">
+
+<!-- 首页告警灯图标（沿用设计稿图形） -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="warn-frame" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <ellipse cx="11" cy="10.5" rx="6" ry="7"/>
+    <path d="M11 17.5v3.5" stroke-width="2.2"/>
+    <path d="M9 4v13M13 4v13" stroke-width="0.8" opacity=".55"/>
+    <path d="M5 8h12M5 13h12" stroke-width="0.8" opacity=".55"/>
+    <circle cx="18.2" cy="6.2" r="2.2" fill="currentColor" stroke="none"/>
+    <path d="M18.2 2.2v1.3M18.2 8.9v1.3M14.8 6.2h1.3M21.6 6.2h1.3" stroke-width="1.1"/>
+  </symbol>
+  <symbol id="warn-squeeze" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3.5 5v14M20.5 5v14" stroke-width="2"/>
+    <path d="M8.5 9.5L6 12l2.5 2.5M15.5 9.5L18 12l-2.5 2.5"/>
+    <circle cx="12" cy="12" r="3"/>
+  </symbol>
+  <symbol id="warn-face" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M7 5.5l7.6 2.5-2.7 8.2-7.6-2.5z"/>
+    <path d="M8.2 8.6l5.2 1.7M7.4 11l5.2 1.7" stroke-width="0.8" opacity=".6"/>
+    <path d="M5 20c2-2 4 2 6 0s4 2 6 0" stroke-width="2"/>
+  </symbol>
+</svg>
 
 <header>
   <h1>Nexttennis V101 · 击球数据台</h1>
@@ -460,107 +699,172 @@
 
 <!-- ================= 页1：最重要的信息 ================= -->
 <section id="page1" class="page active">
-  <div class="panel hero">
-    <div class="dev-row">
-      <button id="devChip" class="devchip" type="button">
-        <span class="nm" id="devName">选择设备</span>
-        <span class="caret">▾</span>
+  <div class="hm-app">
+    <!-- 渐变定义（三圆表共用） -->
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+      <defs>
+        <linearGradient id="hmSpeedGrad" x1="0" y1="1" x2="1" y2="0">
+          <stop offset="0" stop-color="#FB923C"/><stop offset=".55" stop-color="#F59E0B"/>
+          <stop offset="1" stop-color="#FDE68A"/>
+        </linearGradient>
+        <linearGradient id="hmMiniGrad" x1="0" y1="1" x2="1" y2="0">
+          <stop offset="0" stop-color="#F59E0B"/><stop offset="1" stop-color="#FB923C"/>
+        </linearGradient>
+      </defs>
+    </svg>
+
+    <!-- 球员头卡 -->
+    <div class="hm-top">
+      <div class="hm-player">
+        <span class="hm-avatar" id="pAvatar">球员</span>
+        <span class="hm-pinfo"><small id="pMeta">球员档案未设置</small><span class="chev">›</span></span>
+      </div>
+      <button id="devChip" class="hm-bt off" type="button" title="设备与连接">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7 7l10 10-5 4V3l5 4L7 17"/></svg>
+        <span id="btTx">未连接</span>
+        <span id="devName" class="sr-only">选择设备</span>
       </button>
     </div>
-    <div class="hero-gauges">
-      <div class="mini-wrap">
-        <div class="mini">
-          <svg viewBox="0 0 100 100" aria-hidden="true">
-            <circle class="mtr" cx="50" cy="50" r="42" transform="rotate(135 50 50)"
-                    stroke-dasharray="198 264"/>
-            <circle class="marc" id="arcBack" cx="50" cy="50" r="42" transform="rotate(135 50 50)"
-                    stroke-dasharray="0 264"/>
-          </svg>
-          <span class="mv" id="vBack">—</span>
-        </div>
-        <span class="ml">引拍</span>
+
+    <!-- 连续 / 基线 / 组号 -->
+    <div class="hm-mini-row">
+      <span class="hm-mf"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M13.5 2.5c.4 3-1.6 4.6-3.1 6.2C8.7 10.5 7.5 12 7.5 14.4c0 3.1 2.2 5.6 5.1 5.6 3 0 5.4-2.4 5.4-5.5 0-4.6-3.3-8.2-4.5-12Z"/></svg></span>
+      <b id="streakDays">连续 — 天</b><span class="hm-sep"></span><span id="baseSpeed">基线均速 —</span>
+      <span class="hm-ml-auto" id="groupNo">第 1 组</span>
+    </div>
+
+    <!-- 本组设置 + 暂停 -->
+    <div class="hm-setup">
+      <span class="hm-setup-chip locked"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3.5" y="10" width="17" height="9" rx="2.5"/><circle cx="12" cy="5.8" r="2.6"/><path d="M8 15.5h8"/></svg></span>发球机 · 50 球<span class="lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg></span></span>
+      <span class="hm-setup-chip locked"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.4"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/></svg></span>甜区稳定<span class="lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg></span></span>
+      <button id="pauseBtn" class="hm-pause" type="button" title="捡球/暂停">
+        <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>
+      </button>
+    </div>
+
+    <!-- 本组进度 -->
+    <div class="hm-progress">
+      <div class="hm-prog-top"><span class="hm-big-num" id="progN">0</span><span class="hm-den">/ 50 有效球</span><span class="hm-state" id="progTag">待开始</span></div>
+      <div class="hm-bar"><i id="progBar"></i></div>
+      <div class="hm-prog-sub"><span>达标 <b id="progOK">0</b></span><span>达成率 <b id="progRate">—</b></span><span>剩 <b id="progLeft">50</b> 球</span></div>
+    </div>
+
+    <!-- 连击 -->
+    <div class="hm-combo" id="comboRow">
+      <span class="hm-bolt"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 5 13h5l-1 9 8-11h-5l1-9Z"/></svg></span>
+      <span class="hm-combo-num" id="comboNum">—</span><span class="hm-combo-lbl">连击</span>
+      <span class="hm-combo-hint" id="comboHint">等待第一球</span>
+    </div>
+
+    <!-- 三圆表 + 本组告警 -->
+    <div class="hm-speed-row">
+      <div class="hm-mini left is-idle" id="miniBack">
+        <svg viewBox="0 0 120 120" aria-hidden="true"></svg>
+        <div class="hm-mini-val"><span class="lbl">引拍</span><b id="vBack" class="idle">—</b><small>基线 80</small></div>
       </div>
-      <div class="hero-speed">
-        <div class="speed-lbl">球速 <span class="unit">km/h</span></div>
-        <div class="speed-big"><span id="speedVal">—</span></div>
-        <div class="gauge">
-          <svg viewBox="0 0 120 120" aria-hidden="true">
-            <circle class="g-track" cx="60" cy="60" r="52"
-                    stroke-dasharray="245 327" transform="rotate(135 60 60)"/>
-            <circle class="g-fill" id="gaugeArc" cx="60" cy="60" r="52"
-                    stroke-dasharray="0 327" transform="rotate(135 60 60)"/>
-            <g id="gaugeTicks"></g>
-            <g class="g-needle" id="gaugeNeedle">
-              <line x1="60" y1="60" x2="31.7" y2="88.3"
-                    stroke="#ef4444" stroke-width="3.4" stroke-linecap="round"/>
-              <circle cx="60" cy="60" r="5.2" fill="#ef4444"/>
-            </g>
-          </svg>
-          <div class="g-val"><span id="gaugeNum">0</span><small>km/h</small></div>
-        </div>
+      <div class="hm-gauge is-idle" id="speedGauge">
+        <svg viewBox="0 0 120 120" aria-hidden="true"></svg>
+        <div class="hm-gauge-center"><span class="u">km/h</span><b id="gaugeNum" class="dash">—</b><small id="gaugeSub">本组均速 —</small></div>
       </div>
-      <div class="mini-wrap">
-        <div class="mini">
-          <svg viewBox="0 0 100 100" aria-hidden="true">
-            <circle class="mtr" cx="50" cy="50" r="42" transform="rotate(135 50 50)"
-                    stroke-dasharray="198 264"/>
-            <circle class="marc" id="arcFollow" cx="50" cy="50" r="42" transform="rotate(135 50 50)"
-                    stroke-dasharray="0 264"/>
-          </svg>
-          <span class="mv" id="vFollow">—</span>
+      <div class="hm-mini right is-idle" id="miniRight">
+        <svg viewBox="0 0 120 120" aria-hidden="true"></svg>
+        <div class="hm-mini-val"><span class="lbl">随挥</span><b id="vFollow" class="idle">—</b><small>基线 80</small></div>
+      </div>
+      <div class="hm-warn">
+        <span class="hm-warn-label">本组告警</span>
+        <div class="hm-warn-row">
+          <span class="hm-warn-ico idle" id="warnFrame" title="打框"><svg viewBox="0 0 24 24"><use href="#warn-frame"/></svg></span>
+          <span class="hm-warn-ico idle" id="warnSqz" title="被挤"><svg viewBox="0 0 24 24"><use href="#warn-squeeze"/></svg></span>
+          <span class="hm-warn-ico idle" id="warnFace" title="拍面不稳"><svg viewBox="0 0 24 24"><use href="#warn-face"/></svg></span>
         </div>
-        <span class="ml">随挥</span>
       </div>
     </div>
-    <div class="hero-sub">
+
+    <!-- 五个小圆表 -->
+    <div class="hm-stats">
+      <div class="hm-stat">
+        <div class="hm-ring" id="statFace"><svg viewBox="0 0 64 64" aria-hidden="true"></svg><b id="stFaceVal">—</b></div>
+        <span id="stFaceLbl">拍面角</span>
+      </div>
+      <div class="hm-stat">
+        <div class="hm-ring" id="statFwd"><svg viewBox="0 0 64 64" aria-hidden="true"></svg><b id="vFwd" class="idle long">—</b></div>
+        <span>前挥起点</span>
+      </div>
+      <div class="hm-stat">
+        <div class="hm-ring" id="statPos"><svg viewBox="0 0 64 64" aria-hidden="true"></svg><b>—</b></div>
+        <span>击球点位置</span>
+      </div>
+      <div class="hm-stat">
+        <div class="hm-ring" id="statDist"><svg viewBox="0 0 64 64" aria-hidden="true"></svg><b>—</b></div>
+        <span>击球点距离</span>
+      </div>
+      <div class="hm-stat">
+        <div class="hm-ring" id="statWhip"><svg viewBox="0 0 64 64" aria-hidden="true"></svg><b id="stWhipVal">—</b></div>
+        <span>甩鞭评分</span>
+      </div>
+    </div>
+
+    <!-- 本拍结果 -->
+    <div class="hm-result">
+      <span class="hm-hand" id="p1StrokeSpin">—</span>
+      <span class="hm-badge muted" id="sweetBadge">甜区待判定</span>
+      <span class="hm-badge muted" id="focusBadge">关注项待判定</span>
+      <span class="hm-cmp" id="cmpTip">对比基线 —</span>
+    </div>
+    <div class="hm-tip" id="diagTip"></div>
+
+    <!-- 最近 5 拍 -->
+    <div class="hm-recent"><span>最近 5 拍</span><span id="recentDots"></span><span class="note" id="recentNote">—</span></div>
+
+    <!-- HUD -->
+    <div class="hm-hud">
+      <div><small>有效</small><b id="hudBalls">—</b></div>
+      <div><small>均速</small><b id="hudAvg">—</b></div>
+      <div><small>甜区</small><b id="vSweet">—</b></div>
+    </div>
+
+    <!-- 运动损伤预警 -->
+    <div class="hm-injury">
+      <div class="hm-injury-head"><span>运动损伤预警</span><span class="hm-injury-status low" id="injuryStatus">低风险</span></div>
+      <div class="hm-injury-bar"><i class="green"></i><i class="yellow"></i><i class="red"></i><span id="injuryDot"></span></div>
+      <div class="hm-injury-legend"><span>低</span><span>中</span><span>高</span></div>
+    </div>
+
+    <!-- 底部按钮 -->
+    <div class="hm-btns">
+      <button class="hm-btn hm-btn-primary" id="btnEndGroup" type="button">结束本组<small>长按 1 秒</small></button>
+      <button class="hm-btn hm-btn-ghost" id="btnEndDay" type="button">结束今日</button>
+    </div>
+
+    <!-- 旧逻辑依赖的隐藏元素（保持原有 id 不变） -->
+    <div class="sr-only">
+      <button id="sessTrain" class="chip on">训练中</button>
+      <button id="sessPause" class="chip">捡球/暂停</button>
+      <span id="sessHint">击球反馈开启</span>
       <span class="facechip" id="faceChip">击球点拍面 —</span>
-      <span class="kv2">前挥起点 <b id="vFwd">—</b></span>
-      <span class="kv2">甜区率 <b id="vSweet">—</b></span>
-    </div>
-    <div class="warnrow">
       <span class="wlt" id="tellFrame">打框</span>
       <span class="wlt" id="tellSqz">被挤</span>
       <span class="wlt" id="tellFace">拍面不稳</span>
-      <span class="dev-sub" style="margin-left:auto;margin-top:0">
-        <span id="t0off" style="white-space:nowrap">T0 偏移 —</span>
-        <span class="bat" id="devBatt">—</span>
-      </span>
+      <span id="t0off">T0 偏移 —</span>
+      <span class="bat" id="devBatt">—</span>
+      <span id="speedVal">—</span>
+      <div id="judgeRaw">
+        <span id="diagBack"><span class="badge idle">—</span></span>
+        <span id="diagFollow"><span class="badge idle">—</span></span>
+        <span id="frameBadge"><span class="badge idle">—</span></span>
+        <span id="nfSqz"><span class="badge idle">—</span></span>
+        <span id="nfTiming"><span class="badge idle">—</span></span>
+        <span id="nfFaceFlip"><span class="badge idle">—</span></span>
+        <span id="nfOther"><span class="badge idle">—</span></span>
+        <span id="diagBackNum">—</span>
+        <span id="diagFollowNum">—</span>
+        <span id="frameNum">—</span>
+        <span id="nfSqzNum">—</span>
+        <span id="nfTimingNum">—</span>
+        <span id="nfFaceFlipNum">—</span>
+        <span id="nfOtherNum">—</span>
+      </div>
     </div>
-    <div class="shot-strip">
-      <span class="hand" id="p1StrokeSpin">未知</span>
-      <span class="tip" id="diagTip">—</span>
-    </div>
-    <!-- 原 badge 写入逻辑保持不变，收进隐藏区供告警灯读取 -->
-    <div class="sr-only" id="judgeRaw">
-      <span id="diagBack"><span class="badge idle">—</span></span>
-      <span id="diagFollow"><span class="badge idle">—</span></span>
-      <span id="frameBadge"><span class="badge idle">—</span></span>
-      <span id="nfSqz"><span class="badge idle">—</span></span>
-      <span id="nfTiming"><span class="badge idle">—</span></span>
-      <span id="nfFaceFlip"><span class="badge idle">—</span></span>
-      <span id="nfOther"><span class="badge idle">—</span></span>
-      <span id="diagBackNum">—</span>
-      <span id="diagFollowNum">—</span>
-      <span id="frameNum">—</span>
-      <span id="nfSqzNum">—</span>
-      <span id="nfTimingNum">—</span>
-      <span id="nfFaceFlipNum">—</span>
-      <span id="nfOtherNum">—</span>
-    </div>
-    <div class="hud2">
-      <div><small>有效</small><b id="hudBalls">—</b></div>
-      <div><small>均速</small><b id="hudAvg">—</b></div>
-      <div><small>最长连击</small><b id="hudStreak">—</b></div>
-      <div><small>甩鞭</small><b id="hudWhip">—</b></div>
-    </div>
-  </div>
-
-  <!-- 会话状态：训练中 / 捡球暂停（暂停时静默击球反馈，过滤捡球弹响） -->
-  <div class="sessbar">
-    <span class="lbl-key">状态</span>
-    <button id="sessTrain" class="chip on">训练中</button>
-    <button id="sessPause" class="chip">捡球/暂停</button>
-    <span id="sessHint" class="hint" style="margin:0;font-size:11px">击球反馈开启</span>
   </div>
 
   <!-- 块级标签已取消（2026-11-01 二次拍板）：块边界改为「敲拍 + 一句话口述」，App 内不再有任何块控件 -->
@@ -568,6 +872,8 @@
   <!-- 判决内容已并入顶部 hero 卡（2026-12-05 首页重做） -->
 
   <!-- B125：判决卡下方的「本次连接共 N 个窗口」「打标提示」等文字已按用户要求取消 -->
+  <details class="tech hm-more">
+    <summary>更多 · 本场记录与工具</summary>
   <!-- 蓝牙耳机/麦克风连接状态（2026-11-01 用户要求上首页）：录音用耳机麦、播报走手机扬声器 -->
   <div style="display:flex;align-items:center;gap:6px;font-size:11px;margin-top:4px;color:var(--muted)">
     <span id="micDot" style="color:var(--muted)">●</span>
@@ -653,6 +959,8 @@
     </div>
     <div id="offList" class="offlist"><div class="hint">还没有下载过脱机记录</div></div>
   </div>
+  </details>
+  <div id="hmToast"></div>
 </section>
 
 <!-- ================= 页7：挥拍轨迹（3D，独立渲染页，2026-12-05） ================= -->
@@ -1629,6 +1937,7 @@ class BleStreamParser {
         if (battEl) {
           const pct = Math.max(0, Math.min(100, Math.round((battMv - 3300) / 900 * 100)));
           battEl.textContent = `${battMv}mV (${pct}%)`;
+          homeRender();
         }
       }
       return;
@@ -2583,39 +2892,154 @@ function syncConnDot() {
   const on = /\bpass\b/.test(connBadge.className || "");
   if (dot) dot.className = "dot" + (on ? " on" : "");
   if (tx) tx.textContent = on ? "已连接" : connBadge.textContent;
+  homeRender();
 }
 // B125：车速表式球速仪表（0~200 km/h，270° 量程；r=52 → 周长≈327，量程弧长≈245）
-function setGauge(kmh) {
-  const arc = $("gaugeArc"), num = $("gaugeNum");
-  if (!arc || !num) return;
-  const v = Number.isFinite(kmh) ? Math.max(0, Math.min(200, kmh)) : 0;
-  arc.setAttribute("stroke-dasharray", `${(v / 200 * 245).toFixed(1)} 327`);
-  num.textContent = Number.isFinite(kmh) ? v.toFixed(0) : "0";
-  const nd = $("gaugeNeedle");
-  if (nd) nd.setAttribute("transform", `rotate(${(v / 200 * 270).toFixed(1)} 60 60)`);
+// 三圆表：按设计稿 1:1 绘制（暖橙渐变厚环、黑色分隔刻度、亮区/暗区、白色指针与端部高光）
+function hmPolar(c, deg, r) {
+  const a = deg * Math.PI / 180;
+  return { x: c + Math.cos(a) * r, y: c + Math.sin(a) * r };
 }
-// 刻度：0~200 每 25 一格（50 的整数倍为长刻度并标数字），角度与 270° 量程一致
-function buildGaugeTicks() {
-  const g = $("gaugeTicks");
-  if (!g) return;
-  let s = "";
-  for (let v = 0; v <= 200; v += 25) {
-    const major = v % 50 === 0;
-    const a = (135 + v / 200 * 270) * Math.PI / 180;
-    const c = Math.cos(a), sn = Math.sin(a);
-    const r1 = 46, r2 = major ? 39.5 : 42.5;
-    s += `<line x1="${(60 + c * r1).toFixed(1)}" y1="${(60 + sn * r1).toFixed(1)}"`
-      + ` x2="${(60 + c * r2).toFixed(1)}" y2="${(60 + sn * r2).toFixed(1)}"`
-      + ` stroke="${major ? "#8b949e" : "#39434f"}" stroke-width="${major ? 1.7 : 1}"/>`;
-    if (major) {
-      const lr = 31;
-      s += `<text x="${(60 + c * lr).toFixed(1)}" y="${(60 + sn * lr + 2.6).toFixed(1)}"`
-        + ` fill="#8b949e" font-size="7.5" text-anchor="middle">${v}</text>`;
-    }
+function warmGauge(host, value, max, mini) {
+  if (!host) return;
+  const svg = host.querySelector("svg");
+  if (!svg) return;
+  const idle = value == null || !Number.isFinite(value);
+  host.classList.toggle("is-idle", idle);
+  const size = 120, c = 60, r = mini ? 44 : 49, sw = mini ? 10 : 17;
+  const rIn = r - sw / 2, rOut = r + sw / 2;
+  const maxV = Number(max) || 100;
+  const val = idle ? null : Math.max(0, Math.min(maxV, Number(value)));
+  const circum = 2 * Math.PI * r;
+  const arc = (circum * .75).toFixed(2), full = circum.toFixed(2);
+  const tickCount = mini ? 8 : 12;
+  const id = (host.id || "hmg").replace(/[^\w-]/g, "");
+  const warmId = id + "Warm", coreId = id + "Core", glossId = id + "Gloss",
+    glowId = id + "Glow", sectorId = id + "Sector";
+  let ticks = "";
+  for (let i = 0; i <= tickCount; i++) {
+    const a = -135 + i * (270 / tickCount);
+    ticks += `<line x1="${c}" y1="${(c - rOut).toFixed(1)}" x2="${c}" y2="${(c - rIn).toFixed(1)}" transform="rotate(${a} ${c} ${c})"/>`;
   }
-  g.innerHTML = s;
+  const pt = p => `${p.x.toFixed(2)} ${p.y.toFixed(2)}`;
+  const cap0 = hmPolar(c, 135, r), cap1 = hmPolar(c, 45, r);
+  const base1 = hmPolar(c, 351, rIn - 1), base2 = hmPolar(c, 351, rOut + 1);
+  const scale = mini ? "" : `<text class="speed-scale" x="${cap0.x.toFixed(1)}" y="${(cap0.y + 15).toFixed(1)}" text-anchor="middle">0</text><text class="speed-scale" x="${cap1.x.toFixed(1)}" y="${(cap1.y + 15).toFixed(1)}" text-anchor="middle">${maxV}</text>`;
+
+  let sector = null;
+  if (val !== null && val > 0) {
+    const a0 = 135, a1 = 135 + Math.max(0, Math.min(maxV, val)) / maxV * 270;
+    const p0o = hmPolar(c, a0, rOut), p1o = hmPolar(c, a1, rOut);
+    const p1i = hmPolar(c, a1, rIn), p0i = hmPolar(c, a0, rIn);
+    const large = (a1 - a0) > 180 ? 1 : 0;
+    sector = {
+      p0o, p1o, p0i, p1i,
+      path: `M ${pt(p0o)} A ${rOut} ${rOut} 0 ${large} 1 ${pt(p1o)} L ${pt(p1i)} A ${rIn} ${rIn} 0 ${large} 0 ${pt(p0i)} Z`
+    };
+  }
+  let dim = null;
+  if (val !== null && val < maxV) {
+    const b0 = 135 + Math.max(0, Math.min(maxV, val)) / maxV * 270;
+    const b1 = 405;
+    const q0o = hmPolar(c, b0, rOut), q1o = hmPolar(c, b1, rOut);
+    const q1i = hmPolar(c, b1, rIn), q0i = hmPolar(c, b0, rIn);
+    const large = (b1 - b0) > 180 ? 1 : 0;
+    dim = { path: `M ${pt(q0o)} A ${rOut} ${rOut} 0 ${large} 1 ${pt(q1o)} L ${pt(q1i)} A ${rIn} ${rIn} 0 ${large} 0 ${pt(q0i)} Z` };
+  }
+  const sectorGrad = sector ? `<linearGradient id="${sectorId}" gradientUnits="userSpaceOnUse" x1="${sector.p0o.x.toFixed(1)}" y1="${sector.p0o.y.toFixed(1)}" x2="${sector.p1o.x.toFixed(1)}" y2="${sector.p1o.y.toFixed(1)}">
+      <stop offset="0" stop-color="#FFFDF0"/><stop offset=".16" stop-color="#FFF7AD"/>
+      <stop offset=".42" stop-color="#FB923C"/><stop offset="1" stop-color="#F97316"/>
+    </linearGradient>` : "";
+  const sectorFill = sector ? `<path d="${sector.path}" fill="url(#${sectorId})" opacity=".92"/>` : "";
+  const dimFill = dim ? `<path d="${dim.path}" fill="rgba(18,5,2,.68)"/>` : "";
+  const pointer = sector ? `
+    <line x1="${sector.p1i.x.toFixed(1)}" y1="${sector.p1i.y.toFixed(1)}" x2="${sector.p1o.x.toFixed(1)}" y2="${sector.p1o.y.toFixed(1)}" stroke="rgba(255,247,237,.5)" stroke-width="4" stroke-linecap="round" filter="url(#${glowId})"/>
+    <line x1="${sector.p1i.x.toFixed(1)}" y1="${sector.p1i.y.toFixed(1)}" x2="${sector.p1o.x.toFixed(1)}" y2="${sector.p1o.y.toFixed(1)}" stroke="#FFF7ED" stroke-width="1.6" stroke-linecap="round"/>` : "";
+  const mirror = mini && host.classList.contains("right");
+  const openGroup = mirror ? `<g transform="translate(${size},0) scale(-1,1)">` : "<g>";
+
+  svg.innerHTML = `<defs>
+    <linearGradient id="${warmId}" gradientUnits="userSpaceOnUse" x1="${c - r}" y1="${c + r}" x2="${c + r}" y2="${c - r}">
+      <stop offset="0" stop-color="#FFF7AD"/><stop offset=".08" stop-color="#FDE047"/>
+      <stop offset=".24" stop-color="#FB923C"/><stop offset=".48" stop-color="#B9381D"/>
+      <stop offset=".72" stop-color="#E4572E"/><stop offset="1" stop-color="#FFB067"/>
+    </linearGradient>
+    <linearGradient id="${glossId}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".34"/>
+      <stop offset=".35" stop-color="#FFFFFF" stop-opacity=".06"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="${coreId}" cx="38%" cy="55%" r="70%">
+      <stop offset="0" stop-color="#6B3018" stop-opacity="${idle ? ".18" : ".55"}"/>
+      <stop offset=".55" stop-color="#241610"/><stop offset="1" stop-color="#07090D"/>
+    </radialGradient>
+    <filter id="${glowId}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5"/></filter>
+    ${sectorGrad}
+  </defs>
+  ${openGroup}
+    <circle cx="${c}" cy="${c}" r="${rOut + 2}" fill="none" stroke="rgba(249,115,22,.22)" stroke-width="6" filter="url(#${glowId})"/>
+    <circle cx="${c}" cy="${c}" r="${rOut + 1.5}" fill="none" stroke="rgba(255,255,255,.10)" stroke-width="2"/>
+    <circle cx="${c}" cy="${c}" r="${rOut - 1.5}" fill="none" stroke="rgba(0,0,0,.55)" stroke-width="2.5"/>
+    <circle cx="${c}" cy="${c}" r="${rIn}" fill="url(#${coreId})" stroke="rgba(255,255,255,.06)" stroke-width="1"/>
+    <circle cx="${c}" cy="${c}" r="${rIn - 4}" fill="none" stroke="rgba(148,163,184,.10)" stroke-width="1"/>
+    <circle cx="${c}" cy="${c}" r="${mini ? 14 : 20}" fill="rgba(249,115,22,${idle ? ".04" : ".10"})" filter="url(#${glowId})"/>
+    <circle class="speed-track" cx="${c}" cy="${c}" r="${r}" stroke-dasharray="${arc} ${full}" transform="rotate(135 ${c} ${c})"/>
+    <circle class="speed-ring" cx="${c}" cy="${c}" r="${r}" stroke="url(#${warmId})" stroke-dasharray="${arc} ${full}" transform="rotate(135 ${c} ${c})"/>
+    <circle cx="${c}" cy="${c}" r="${r - sw * .22}" fill="none" stroke="url(#${glossId})" stroke-width="${sw * .42}" stroke-dasharray="${arc} ${full}" transform="rotate(135 ${c} ${c})"/>
+    ${sectorFill}
+    ${dimFill}
+    <circle cx="${c}" cy="${c}" r="${rIn + 1.2}" fill="none" stroke="rgba(0,0,0,.55)" stroke-width="3.2" stroke-dasharray="${arc} ${full}" transform="rotate(135 ${c} ${c})" filter="url(#${glowId})"/>
+    <circle cx="${c}" cy="${c}" r="${rOut - .8}" fill="none" stroke="rgba(255,224,178,.28)" stroke-width="1.4" stroke-dasharray="${arc} ${full}" transform="rotate(135 ${c} ${c})"/>
+    <g class="speed-ticks">${ticks}</g>
+    ${pointer}
+    ${mini ? `<line x1="${base1.x.toFixed(1)}" y1="${base1.y.toFixed(1)}" x2="${base2.x.toFixed(1)}" y2="${base2.y.toFixed(1)}" stroke="rgba(255,247,237,.9)" stroke-width="3.6" stroke-linecap="round"/><line x1="${base1.x.toFixed(1)}" y1="${base1.y.toFixed(1)}" x2="${base2.x.toFixed(1)}" y2="${base2.y.toFixed(1)}" stroke="#1A120E" stroke-width="1.6" stroke-linecap="round"/>` : ""}
+    <circle cx="${cap0.x.toFixed(1)}" cy="${cap0.y.toFixed(1)}" r="${mini ? 3.6 : 4.4}" fill="#FFF7AD" opacity=".55" filter="url(#${glowId})"/>
+    <circle cx="${cap0.x.toFixed(1)}" cy="${cap0.y.toFixed(1)}" r="${mini ? 1.8 : 2.2}" fill="#FFF7AD"/>
+    <circle cx="${cap1.x.toFixed(1)}" cy="${cap1.y.toFixed(1)}" r="${mini ? 3.6 : 4.4}" fill="#FFD9A8" opacity=".55" filter="url(#${glowId})"/>
+    <circle cx="${cap1.x.toFixed(1)}" cy="${cap1.y.toFixed(1)}" r="${mini ? 1.8 : 2.2}" fill="#FFD9A8"/>
+    ${scale}
+  </g>`;
 }
-buildGaugeTicks();
+function setGauge(kmh) {
+  const v = Number.isFinite(kmh) ? Math.max(0, Math.min(200, kmh)) : null;
+  warmGauge($("speedGauge"), v, 200, false);
+  const num = $("gaugeNum");
+  if (num) {
+    num.textContent = v == null ? "—" : v.toFixed(0);
+    num.classList.toggle("dash", v == null);
+  }
+}
+// 小圆表：270° 轨道 + 短尾光 + 端部白点
+function statRing(host, value, min, max) {
+  if (!host) return;
+  const svg = host.querySelector("svg");
+  if (!svg) return;
+  const c = 32, r = 26, circum = 2 * Math.PI * r;
+  const dash = `${(circum * .75).toFixed(2)} ${circum.toFixed(2)}`;
+  const idle = value == null || !Number.isFinite(value);
+  if (idle) {
+    svg.innerHTML = `<circle class="hm-strack" cx="${c}" cy="${c}" r="${r}" stroke-dasharray="${dash}" transform="rotate(135 ${c} ${c})"/>`;
+    return;
+  }
+  const pct = Math.max(0, Math.min(1, (value - min) / (max - min)));
+  const angle = -135 + pct * 270;
+  const dot = hmPolar(c, angle, r);
+  const start = Math.max(-135, angle - 22);
+  const p0 = hmPolar(c, start, r), p1 = hmPolar(c, angle, r);
+  const pt = p => `${p.x.toFixed(2)} ${p.y.toFixed(2)}`;
+  svg.innerHTML = `<circle class="hm-strack" cx="${c}" cy="${c}" r="${r}" stroke-dasharray="${dash}" transform="rotate(135 ${c} ${c})"/>
+    <path class="stat-tail" d="M ${pt(p0)} A ${r} ${r} 0 0 1 ${pt(p1)}"/>
+    <circle class="stat-dot" cx="${dot.x.toFixed(2)}" cy="${dot.y.toFixed(2)}" r="2.4"/>`;
+}
+// 初始空闲态
+warmGauge($("miniBack"), null, 100, true);
+warmGauge($("speedGauge"), null, 200, false);
+warmGauge($("miniRight"), null, 100, true);
+statRing($("statFace"), null, -30, 30);
+statRing($("statFwd"), null, 0, .3);
+statRing($("statPos"), null, -15, 15);
+statRing($("statDist"), null, 40, 80);
+statRing($("statWhip"), null, 0, 100);
 
 // =====================================================
 // computeLateContactFeatures — 复刻固件 B58/B60（击球点偏后识别）
@@ -4476,11 +4900,15 @@ function updateDiagnosis(w) {
     ftEl.innerHTML = `<span class="badge idle">—</span>`;
     tbNum.textContent = "—"; ftNum.textContent = "—";
     setVal(vBack, "—"); setVal(vFollow, "—"); setVal(vFwd, "—");
-    ["arcBack", "arcFollow"].forEach(id => { const el = $(id); if (el) el.style.strokeDasharray = "0 264"; });
+    warmGauge($("miniBack"), null, 100, true);
+    warmGauge($("miniRight"), null, 100, true);
+    setGauge(null);
     const fc = $("faceChip");
     if (fc) { fc.textContent = "击球点拍面 —"; fc.classList.remove("open"); }
+    homeSet("p1StrokeSpin", "—");
     const tf2 = $("tellFace"); if (tf2) tf2.className = "wlt";
     tipEl.textContent = txt; tipEl.style.color = "";
+    homeRender();
   };
   if (!w) { idle(""); return; }
   // 2026-11-28：打框时引拍/随挥等判决项照常评估显示，不再清空（仅球速屏蔽）
@@ -4525,19 +4953,15 @@ function updateDiagnosis(w) {
   }
 
   // 首页数值行（2026-12-04 定稿）：引拍/随挥只显示绝对转角，不评级；前挥起点=起点−T0（负值）
-  setVal(vBack, vol && Number.isFinite(vol.pre_deg) ? `${Math.round(vol.pre_deg)}°` : "—");
-  setVal(vFollow, vol && Number.isFinite(vol.post_deg) ? `${Math.round(vol.post_deg)}°` : "—");
+  setVal(vBack, vol && Number.isFinite(vol.pre_deg) ? `${Math.round(vol.pre_deg)}` : "—");
+  setVal(vFollow, vol && Number.isFinite(vol.post_deg) ? `${Math.round(vol.post_deg)}` : "—");
   const lateV = w.meta && w.meta.late;
   setVal(vFwd, lateV && Number.isFinite(lateV.fwd_ms) ? `−${Math.round(lateV.fwd_ms)} ms` : "—");
   setVal(vSweet, sweetTxt());
 
-  // 引拍/随挥小圆表填充（180° 满量程）
-  const arc = (id, deg) => {
-    const el = $(id);
-    if (el) el.style.strokeDasharray = `${Math.min(180, Math.abs(deg || 0)) / 180 * 198} 264`;
-  };
-  arc("arcBack", vol && vol.pre_deg);
-  arc("arcFollow", vol && vol.post_deg);
+  // 引拍/随挥小圆表（设计稿同款渐变环）
+  warmGauge($("miniBack"), vol && Number.isFinite(vol.pre_deg) ? vol.pre_deg : null, 100, true);
+  warmGauge($("miniRight"), vol && Number.isFinite(vol.post_deg) ? vol.post_deg : null, 100, true);
 
   // 拍面角（T0 开合角，0=竖直，+90=水平；草案只展示不开阈值判决）
   let fdeg = null;
@@ -4577,6 +5001,7 @@ function updateDiagnosis(w) {
   } else { tip = `引拍与随挥都在合格区间${volTxt}`; col = "var(--pass)"; }
   tipEl.textContent = tip;
   tipEl.style.color = col;
+  homeRender();
 }
 
 // B109：完美击球弹⭐——击球时机正常 + 引拍/随挥档位都不偏（无基线时不扣分）
@@ -4645,6 +5070,15 @@ function setSessionState(st) {
   if (cT) cT.classList.toggle("on", st === "train");
   if (cP) cP.classList.toggle("on", st === "pause");
   $("sessHint").textContent = st === "train" ? "击球反馈开启" : "捡球中：暂停击球反馈";
+  const pb = $("pauseBtn");
+  if (pb) {
+    pb.classList.toggle("on", st === "pause");
+    pb.innerHTML = st === "pause"
+      ? `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>`
+      : `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>`;
+    pb.title = st === "pause" ? "继续训练" : "捡球/暂停";
+  }
+  homeRender();
   // 捡球即自动暂停录像，回训练中自动续录（MediaRecorder pause/resume，同一文件不切片）
   if (camRec && camRec.state !== "inactive") {
     try {
@@ -4729,10 +5163,10 @@ function updateQcPanel(res) {
   const p1 = $("p1StrokeSpin");
   if (p1) {
     if (fhbh && fhbh.side && fhbh.side !== '—') {
-      p1.innerHTML = `<span class="badge ${fhbh.side === '正手' ? 'pass' : 'warn'}">${fhbh.side}</span>`
-                   + (techModeOn ? `<span style="color:var(--muted);font-size:11px;margin-left:6px">W2=${fhbh.w2.toFixed(0)} · gy=${fhbh.gyMean.toFixed(0)}dps · Ay=${fhbh.ayMean.toFixed(2)}g · n=${fhbh.n}</span>` : '');
+      const sp = currentWindow && currentWindow.meta ? currentWindow.meta.spinType : null;
+      p1.textContent = fhbh.side + (sp != null ? ["平击", "上旋", "下旋", "侧旋"][sp] : "");
     } else {
-      p1.textContent = '未知';
+      p1.textContent = '—';
     }
   }
   $("qcSeq").textContent = res.code === QC.FAIL_PACKET_LOSS ? "断层" : "连续";
@@ -6138,6 +6572,7 @@ function setDevName(name) {
   const p = sensorName(nm);
   el.textContent = p ? `${nm} · ${p}` : nm;
   applySensorProfile(nm);
+  homeRender();
 }
 function applySensorProfile(id) {
   const p = sensorProfiles[id];
@@ -6225,6 +6660,7 @@ function syncJudge() {
   const tf = $("tellFrame"), ts = $("tellSqz");
   if (tf) tf.className = "wlt" + (fr.cls === "fail" ? " bad" : fr.cls === "warn" ? " warn" : "");
   if (ts) ts.className = "wlt" + (sq.cls === "fail" ? " bad" : sq.cls === "warn" ? " warn" : "");
+  homeWarnSync();
 }
 if ($("judgeRaw")) {
   new MutationObserver(syncJudge).observe($("judgeRaw"),
@@ -6236,6 +6672,40 @@ syncConnDot();
 // ---------- 会话状态按钮（训练中 / 捡球暂停）----------
 $("sessTrain").addEventListener("click", () => setSessionState("train"));
 $("sessPause").addEventListener("click", () => setSessionState("pause"));
+if ($("pauseBtn")) $("pauseBtn").addEventListener("click",
+  () => setSessionState(sessionState === "train" ? "pause" : "train"));
+
+// ---------- 首页底部按钮（结束本组需长按 1 秒）----------
+function hmToast(msg) {
+  const el = $("hmToast");
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add("on");
+  clearTimeout(hmToast._t);
+  hmToast._t = setTimeout(() => el.classList.remove("on"), 1800);
+}
+function bindHold(el, ms, fn) {
+  if (!el) return;
+  let timer = null;
+  const cancel = () => { if (timer) { clearTimeout(timer); timer = null; } };
+  el.addEventListener("pointerdown", e => {
+    if (e.button != null && e.button !== 0) return;
+    cancel();
+    timer = setTimeout(() => { timer = null; fn(); }, ms);
+  });
+  ["pointerup", "pointerleave", "pointercancel"].forEach(ev => el.addEventListener(ev, cancel));
+  el.addEventListener("contextmenu", e => e.preventDefault());
+}
+bindHold($("btnEndGroup"), 1000, () => {
+  const s = reviewSummarize();
+  if (!s.balls) { hmToast("本组还没有有效球"); return; }
+  reviewCommit();
+  hmToast(`本组已保存 · ${s.balls} 球`);
+});
+if ($("btnEndDay")) $("btnEndDay").addEventListener("click", () => {
+  reviewCommit();
+  hmToast("今日训练已保存");
+});
 // 采集页同款（2026-11-02）：现场只在采集页操作
 if ($("cSessTrain")) $("cSessTrain").addEventListener("click", () => setSessionState("train"));
   if ($("cSessPause")) $("cSessPause").addEventListener("click", () => setSessionState("pause"));
@@ -7993,6 +8463,225 @@ function fmtDay(ts) {
   return `${d.getFullYear()}.${p(d.getMonth() + 1)}.${p(d.getDate())}`;
 }
 
+// ---------- 2026-12-05 首页设计稿数据绑定 ----------
+function homeSet(id, txt) { const el = $(id); if (el) el.textContent = txt; }
+function homePlayerInfo() {
+  const raw = (($("devName") || {}).textContent || "").trim();
+  let id = raw, name = "";
+  const sep = raw.indexOf(" · ");
+  if (sep >= 0) { id = raw.slice(0, sep); name = raw.slice(sep + 3); }
+  else name = sensorName(raw) || "";
+  const p = (id && sensorProfiles[id]) || {};
+  return {
+    name: name || "球员",
+    age: p.age || FORM.profile.age || null,
+    racketIn: p.racketIn || FORM.profile.racketIn || null,
+  };
+}
+function homeConnInfo() {
+  const badge = $("connStatus");
+  const connected = !!(badge && /\bpass\b/.test(badge.className || ""));
+  const bt = (($("devBatt") || {}).textContent || "");
+  const m = bt.match(/\((\d+)%\)/);
+  return { connected, pct: m ? Number(m[1]) : null };
+}
+function homeStreakDays(s) {
+  const days = new Set();
+  for (const r of reviewLoad().sessions) if ((+r.balls || 0) >= 20) days.add(fmtDay(r.ts));
+  if (s.balls >= 20) days.add(fmtDay(s.ts));
+  if (!days.size) return 0;
+  const d = new Date();
+  if (!days.has(fmtDay(d.getTime()))) {
+    d.setDate(d.getDate() - 1);                 // 今天还没打满，延续到昨天
+    if (!days.has(fmtDay(d.getTime()))) return 0;
+  }
+  let n = 0;
+  while (days.has(fmtDay(d.getTime()))) { n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+function homeBaseSpeed(s, db) {
+  let sum = 0, n = 0;
+  for (const r of db.sessions) {
+    if (r.tag === s.tag) continue;
+    const balls = +r.balls || 0, avg = +r.avgSpeed || 0;
+    if (balls > 0 && avg > 0) { sum += avg * balls; n += balls; }
+  }
+  return n ? sum / n : null;
+}
+function homeGroupNo(s, db) {
+  const today = fmtDay(s.ts);
+  const n = db.sessions.filter(r => fmtDay(r.ts) === today && r.tag !== s.tag).length;
+  return n + 1;
+}
+function homeRecent5() {
+  const vals = [];
+  for (const w of sessionWindows) {
+    if (!w || !w.qc) continue;
+    if (!isQcOk(w.qc.code, w.meta)) continue;
+    const fr = (w.meta && w.meta.frame) || {};
+    vals.push(!(fr.wideHit || fr.hit));
+  }
+  return vals.slice(-5);
+}
+function homeWarnSync() {
+  const cls = id => (($(id) || {}).className || "");
+  const set = (id, type) => {
+    const el = $(id);
+    if (el) el.className = "hm-warn-ico " + (type || "idle");
+  };
+  const tf = cls("tellFrame"), ts = cls("tellSqz"), tfa = cls("tellFace");
+  set("warnFrame", /\bbad\b|\bwarn\b/.test(tf) ? "red" : "");
+  set("warnSqz", /\bbad\b|\bwarn\b/.test(ts) ? "yellow" : "");
+  set("warnFace", /\bbad\b|\bwarn\b/.test(tfa) ? "yellow" : "");
+}
+function homeRender() {
+  const s = reviewSummarize();
+  const db = reviewLoad();
+  const balls = s.balls || 0;
+
+  // 球员头卡
+  const pi = homePlayerInfo();
+  homeSet("pAvatar", pi.name);
+  const bits = [];
+  if (pi.age) bits.push(`${Math.round(pi.age)} 岁`);
+  bits.push("右手");
+  if (pi.racketIn) bits.push(`球拍 ${Math.round(pi.racketIn)} 寸`);
+  if (bits.length === 1) bits.push("档案未设置");
+  homeSet("pMeta", bits.join(" · "));
+
+  // 连接胶囊
+  const ci = homeConnInfo();
+  const bt = $("devChip"), btx = $("btTx");
+  if (bt) bt.classList.toggle("off", !ci.connected);
+  if (btx) btx.textContent = ci.connected
+    ? (ci.pct != null ? `已连接 · ${ci.pct}%` : "已连接") : "未连接";
+
+  // 连续 / 基线 / 组号
+  const days = homeStreakDays(s);
+  homeSet("streakDays", days ? `连续 ${days} 天` : "连续 — 天");
+  const base = homeBaseSpeed(s, db);
+  homeSet("baseSpeed", base ? `基线均速 ${Math.round(base)} km/h` : "基线均速 —");
+  homeSet("groupNo", `第 ${homeGroupNo(s, db)} 组 · 发球机`);
+
+  // 本组进度
+  homeSet("progN", balls);
+  const bar = $("progBar");
+  if (bar) bar.style.width = Math.min(100, balls / 50 * 100).toFixed(1) + "%";
+  const tag = $("progTag");
+  if (tag) {
+    const paused = sessionState === "pause";
+    tag.textContent = paused ? "已暂停" : balls ? "训练中" : "待开始";
+    tag.className = "hm-state" + (balls && !paused ? " live" : "");
+  }
+  homeSet("progOK", balls ? s.good : 0);
+  homeSet("progRate", balls ? Math.round(s.rate * 100) + "%" : "—");
+  homeSet("progLeft", Math.max(0, 50 - balls));
+
+  // 连击
+  homeSet("comboNum", s.streak || "—");
+  homeSet("comboHint", s.streak >= 10 ? "手感火热" : s.streak >= 5 ? "节奏不错"
+    : s.streak ? "保持节奏" : "等待第一球");
+  if ($("comboRow")) $("comboRow").classList.toggle("is-idle", !s.streak);
+
+  // 主表下方本组均速
+  homeSet("gaugeSub", s.avgSpeed ? `本组均速 ${Math.round(s.avgSpeed)}` : "本组均速 —");
+
+  // 五个小表
+  const w = currentWindow;
+  let fdeg = null;
+  try {
+    if (w && w.meta) {
+      const t0i = Number.isFinite(w.meta.t0Index) ? w.meta.t0Index : 186;
+      fdeg = QM.faceDeg(quatAtIdx(w, t0i));
+    }
+  } catch (_) { fdeg = null; }
+  const face = fdeg != null && Number.isFinite(fdeg) ? fdeg : null;
+  const faceEl = $("stFaceVal");
+  if (faceEl) {
+    faceEl.textContent = face != null ? `${Math.round(face)}°` : "—";
+    faceEl.classList.toggle("good", face != null && Math.abs(face) <= 15);
+  }
+  homeSet("stFaceLbl", face == null ? "拍面角"
+    : Math.abs(face) > 15 ? "拍面角·打开" : "拍面角·关闭");
+  statRing($("statFace"), face, -30, 30);
+
+  const lateV = w && w.meta && w.meta.late;
+  const fwd = lateV && Number.isFinite(lateV.fwd_ms) ? lateV.fwd_ms : null;
+  statRing($("statFwd"), fwd == null ? null : Math.abs(fwd) / 1000, 0, .3);
+  if ($("vFwd")) $("vFwd").classList.toggle("good", fwd != null);
+  statRing($("statPos"), null, -15, 15);
+  statRing($("statDist"), null, 40, 80);
+
+  const whip = isFinite(s.whipFhMed) ? s.whipFhMed : (isFinite(s.whipBhMed) ? s.whipBhMed : null);
+  homeSet("stWhipVal", whip != null ? Math.round(whip) : "—");
+  statRing($("statWhip"), whip, 0, 100);
+
+  // 本拍结果条
+  const valid = !!(w && w.qc && isQcOk(w.qc.code, w.meta));
+  const sb = $("sweetBadge"), fb = $("focusBadge"), cmp = $("cmpTip");
+  let sweetTxt = "甜区待判定", sweetCls = "muted";
+  if (valid) {
+    const fr = (w.meta && w.meta.frame) || {};
+    const wide = !!(fr.wideHit || fr.hit || w.qc.code === QC.FAIL_FRAME_HIT);
+    sweetTxt = wide ? "打框" : "甜区命中";
+    sweetCls = wide ? "warn" : "lime";
+  }
+  if (sb) { sb.textContent = sweetTxt; sb.className = "hm-badge " + sweetCls; }
+  let focusTxt = "关注项待判定", focusCls = "muted";
+  if (valid) {
+    const vt = w.meta && w.meta.volTier;
+    const tiers = [vt && vt.pre_tier, vt && vt.post_tier].filter(Boolean);
+    if (tiers.length) {
+      const ok = tiers.every(t => t === "正常");
+      focusTxt = ok ? "关注项达标" : "关注项待改进";
+      focusCls = ok ? "outline" : "warn";
+    }
+  }
+  if (fb) { fb.textContent = focusTxt; fb.className = "hm-badge " + focusCls; }
+  const spd = valid && w.meta && Number.isFinite(w.meta.speedKmh) ? w.meta.speedKmh : null;
+  if (cmp) {
+    if (base && spd != null) {
+      const d = spd - base;
+      cmp.innerHTML = `对比基线 <b>${d >= 0 ? "+" : ""}${Math.round(d)} km/h</b>`;
+    } else cmp.textContent = "对比基线 —";
+  }
+
+  // 最近 5 拍
+  const vals = homeRecent5();
+  const dots = $("recentDots");
+  if (dots) {
+    let html = "";
+    for (let i = 0; i < 5; i++) {
+      const idx = i - (5 - vals.length);
+      const v = idx >= 0 ? vals[idx] : null;
+      html += `<i class="hm-r-dot${v === true ? " ok" : v === false ? " bad" : ""}"></i>`;
+    }
+    dots.innerHTML = html;
+  }
+  homeSet("recentNote", vals.length ? `${vals.filter(Boolean).length} / ${vals.length} 达标` : "—");
+
+  // HUD
+  homeSet("hudBalls", balls || 0);
+  homeSet("hudAvg", s.avgSpeed ? Math.round(s.avgSpeed) : "—");
+  const sr = sessionSweetRate();
+  homeSet("vSweet", sr && sr.n ? Math.round(sr.rate * 100) + "%" : "—");
+
+  // 运动损伤预警（绿→黄→红）
+  const riskN = (s.frameHit || 0) + (s.lateSoft || 0) * 0.7 + (s.lateHard || 0)
+    + (s.wristYellowRed || 0) * 0.35;
+  const ratio = balls ? riskN / balls : 0;
+  const level = ratio < 0.15 ? "low" : ratio < 0.4 ? "mid" : "high";
+  const st = $("injuryStatus");
+  if (st) {
+    st.className = "hm-injury-status " + level;
+    st.textContent = level === "low" ? "低风险" : level === "mid" ? "中风险" : "高风险";
+  }
+  const dot = $("injuryDot");
+  if (dot) dot.style.left = level === "low" ? "18%" : level === "mid" ? "50%" : "82%";
+
+  homeWarnSync();
+}
+
 // 家长视角结论：只给结论，不出现 tbArc / dps / 门限之类术语
 // 20261106：损伤风险行为 + 年龄系数合并进 reviewRiskAdvice，reviewCommentText 回归正面反馈
 function reviewCommentText(s) {
@@ -8121,6 +8810,7 @@ function reviewRender() {
   $("rvCompare").textContent = cmp;
 
   $("shareStat").textContent = s.balls ? "点「生成卡片」出一张只属于这次训练的图" : "先打几球再生成卡片";
+  homeRender();
   return { s, db, n, prev };
 }
 
@@ -9048,6 +9738,7 @@ function trajMount() {
 
 function switchPage(id) {
   document.body.classList.toggle("capPage", id === "page6");   // 采集页横屏时收起页头/页签
+  document.body.classList.toggle("homePage", id === "page1");  // 首页按设计稿全屏，收起顶部标题栏
   tabBtns.forEach(b => b.classList.toggle("active", b.dataset.page === id));
   document.querySelectorAll(".page").forEach(p => p.classList.toggle("active", p.id === id));
   if (id === "page5") {
