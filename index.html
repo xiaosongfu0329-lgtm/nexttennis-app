@@ -287,6 +287,7 @@
                   letter-spacing: 2px; color: #0d1117;
                   writing-mode: vertical-rl; text-orientation: upright; }
   nav.tabs .tab[data-page="page1"] { background: #22c55e; }
+  nav.tabs .tab[data-page="page7"] { background: #a78bfa; }
   nav.tabs .tab[data-page="page6"] { background: #f5b301; }
   nav.tabs .tab[data-page="page5"] { background: #58a6ff; }
   nav.tabs .tab[data-page="page3"] { background: #e6edf3; }
@@ -379,11 +380,48 @@
   .pos-list { flex: 1; min-width: 0; }
   .pos-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; }
   .pos-row .k { width: 62px; flex: none; font-size: 13px; color: var(--muted); }
+  .pos-row .val { font-size: 15px; font-weight: 600; letter-spacing: .3px; white-space: nowrap;
+                  font-variant-numeric: tabular-nums; color: var(--text); }
+  .pos-row .val.idle { color: var(--muted); font-weight: 500; }
   .stars { font-size: 15px; letter-spacing: 2px; white-space: nowrap; }
   .stars .on { color: #f5b301; }
   .stars .half { background: linear-gradient(90deg, #f5b301 50%, #3a4250 50%);
                  -webkit-background-clip: text; background-clip: text; color: transparent; }
   .stars .off { color: #3a4250; }
+  /* ---------- 2026-12-05 首页 hero（三表 + 告警 + HUD） ---------- */
+  .hero-gauges { display: grid; grid-template-columns: 86px 1fr 86px; gap: 6px;
+                 align-items: center; margin-top: 6px; }
+  .mini-wrap { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .mini { position: relative; width: 84px; height: 84px; }
+  .mini svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .mini circle { fill: none; stroke-width: 7; stroke-linecap: round; }
+  .mini .mtr { stroke: #1e2a36; }
+  .mini .marc { stroke: #22c55e; transition: stroke-dasharray .25s; }
+  .mini .mv { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+              font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .mini-wrap .ml { font-size: 11px; color: var(--muted); }
+  .hero-speed { text-align: center; min-width: 0; }
+  .hero-speed .speed-big { font-size: 40px; line-height: 1.05; }
+  .hero-speed .gauge { width: 118px; height: 118px; margin: 2px auto 0; }
+  .hero-sub { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px;
+              font-size: 12px; color: var(--muted); }
+  .hero-sub .kv2 b { color: var(--text); font-weight: 700; margin-left: 2px; }
+  .facechip { padding: 3px 9px; border-radius: 999px; background: #0f141b;
+              border: 1px solid var(--border); color: #9fb0c0; font-size: 11px; }
+  .facechip.open { color: #f59e0b; border-color: #f59e0b; }
+  .warnrow { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+  .wlt { font-size: 11px; padding: 3px 8px; border-radius: 999px; background: #0f141b;
+         border: 1px solid var(--border); color: #5b6472; }
+  .wlt.warn { color: #f59e0b; border-color: #f59e0b; }
+  .wlt.bad { color: #ef4444; border-color: #ef4444; }
+  .shot-strip { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; }
+  .shot-strip .hand { font-weight: 700; }
+  .shot-strip .tip { margin-left: auto; text-align: right; font-size: 11px; color: var(--muted); max-width: 72%; }
+  .hud2 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; text-align: center; }
+  .hud2 div { padding: 7px 2px; border-radius: 10px; background: rgba(22,32,51,.55);
+              border: 1px solid var(--border); }
+  .hud2 small { display: block; font-size: 10px; color: var(--muted); }
+  .hud2 b { display: block; font-size: 15px; margin-top: 1px; font-variant-numeric: tabular-nums; }
   .tells { display: flex; gap: 8px; flex: none; }
   .tell { width: 58px; padding: 8px 2px; border-radius: 10px; text-align: center;
           background: #0f141b; border: 1px solid var(--border); color: #5b6472; }
@@ -414,6 +452,7 @@
 
 <nav class="tabs">
   <button class="tab active" data-page="page1">打球</button>
+  <button class="tab" data-page="page7">轨迹</button>
   <button class="tab" data-page="page6">采集</button>
   <button class="tab" data-page="page5">技术</button>
   <button class="tab" data-page="page3">设置</button>
@@ -421,21 +460,29 @@
 
 <!-- ================= 页1：最重要的信息 ================= -->
 <section id="page1" class="page active">
-  <!-- B125：设备窗口 + 球速合并为一张卡；点设备芯片弹出设备列表，点即连、再点即断 -->
-  <div class="panel">
+  <div class="panel hero">
     <div class="dev-row">
       <button id="devChip" class="devchip" type="button">
         <span class="nm" id="devName">选择设备</span>
         <span class="caret">▾</span>
       </button>
     </div>
-    <div class="speed-row">
-      <div class="speed-main">
+    <div class="hero-gauges">
+      <div class="mini-wrap">
+        <div class="mini">
+          <svg viewBox="0 0 100 100" aria-hidden="true">
+            <circle class="mtr" cx="50" cy="50" r="42" transform="rotate(135 50 50)"
+                    stroke-dasharray="198 264"/>
+            <circle class="marc" id="arcBack" cx="50" cy="50" r="42" transform="rotate(135 50 50)"
+                    stroke-dasharray="0 264"/>
+          </svg>
+          <span class="mv" id="vBack">—</span>
+        </div>
+        <span class="ml">引拍</span>
+      </div>
+      <div class="hero-speed">
         <div class="speed-lbl">球速 <span class="unit">km/h</span></div>
         <div class="speed-big"><span id="speedVal">—</span></div>
-      </div>
-      <div class="speed-side">
-        <div class="stroke-big" id="p1StrokeSpin">未知</div>
         <div class="gauge">
           <svg viewBox="0 0 120 120" aria-hidden="true">
             <circle class="g-track" cx="60" cy="60" r="52"
@@ -452,59 +499,38 @@
           <div class="g-val"><span id="gaugeNum">0</span><small>km/h</small></div>
         </div>
       </div>
-    </div>
-    <div class="dev-sub">
-      <span id="t0off" style="white-space:nowrap">T0 偏移 —</span>
-      <span class="bat" id="devBatt">—</span>
-    </div>
-  </div>
-
-  <!-- 会话状态：训练中 / 捡球暂停（暂停时静默击球反馈，过滤捡球弹响） -->
-  <div class="sessbar">
-    <span class="lbl-key">状态</span>
-    <button id="sessTrain" class="chip on">训练中</button>
-    <button id="sessPause" class="chip">捡球/暂停</button>
-    <span id="sessHint" class="hint" style="margin:0;font-size:11px">击球反馈开启</span>
-  </div>
-
-  <!-- 块级标签已取消（2026-11-01 二次拍板）：块边界改为「敲拍 + 一句话口述」，App 内不再有任何块控件 -->
-
-  <!-- B125 判决卡：左侧正面项用星级（★/半星），右侧负面项仿仪表盘告警灯（图标+小字，黄/红） -->
-  <div class="diag">
-    <div class="judge">
-      <div class="pos-list">
-        <div class="pos-row"><span class="k">引拍</span><span class="stars" id="stBack"></span></div>
-        <div class="pos-row"><span class="k">随挥</span><span class="stars" id="stFollow"></span></div>
-        <div class="pos-row"><span class="k">拍面控制</span><span class="stars" id="stFace"></span></div>
-        <div class="pos-row"><span class="k">引拍时机</span><span class="stars" id="stTiming"></span></div>
-      </div>
-      <div class="tells">
-        <div class="tell" id="tellFrame">
-          <span class="ico">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
-              <g transform="rotate(-35 9 10)">
-                <ellipse cx="9" cy="10" rx="5.6" ry="7"/>
-                <path d="M9 3.4v13.2M3.6 10h10.8"/>
-              </g>
-              <circle cx="17.4" cy="5.6" r="2.6" fill="currentColor" stroke="none"/>
-            </svg>
-          </span>
-          <span class="tx">打框</span>
+      <div class="mini-wrap">
+        <div class="mini">
+          <svg viewBox="0 0 100 100" aria-hidden="true">
+            <circle class="mtr" cx="50" cy="50" r="42" transform="rotate(135 50 50)"
+                    stroke-dasharray="198 264"/>
+            <circle class="marc" id="arcFollow" cx="50" cy="50" r="42" transform="rotate(135 50 50)"
+                    stroke-dasharray="0 264"/>
+          </svg>
+          <span class="mv" id="vFollow">—</span>
         </div>
-        <div class="tell" id="tellSqz">
-          <span class="ico">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
-                 stroke-linecap="round" stroke-linejoin="round">
-              <path d="M3.5 4.5v15M20.5 4.5v15"/>
-              <path d="M6.2 12h4.4M8.6 9.6 11 12 8.6 14.4"/>
-              <path d="M17.8 12h-4.4M15.4 9.6 13 12 15.4 14.4"/>
-            </svg>
-          </span>
-          <span class="tx">被挤到</span>
-        </div>
+        <span class="ml">随挥</span>
       </div>
     </div>
-    <!-- 原 badge 写入逻辑保持不变，收进隐藏区供星级/告警灯读取 -->
+    <div class="hero-sub">
+      <span class="facechip" id="faceChip">击球点拍面 —</span>
+      <span class="kv2">前挥起点 <b id="vFwd">—</b></span>
+      <span class="kv2">甜区率 <b id="vSweet">—</b></span>
+    </div>
+    <div class="warnrow">
+      <span class="wlt" id="tellFrame">打框</span>
+      <span class="wlt" id="tellSqz">被挤</span>
+      <span class="wlt" id="tellFace">拍面不稳</span>
+      <span class="dev-sub" style="margin-left:auto;margin-top:0">
+        <span id="t0off" style="white-space:nowrap">T0 偏移 —</span>
+        <span class="bat" id="devBatt">—</span>
+      </span>
+    </div>
+    <div class="shot-strip">
+      <span class="hand" id="p1StrokeSpin">未知</span>
+      <span class="tip" id="diagTip">—</span>
+    </div>
+    <!-- 原 badge 写入逻辑保持不变，收进隐藏区供告警灯读取 -->
     <div class="sr-only" id="judgeRaw">
       <span id="diagBack"><span class="badge idle">—</span></span>
       <span id="diagFollow"><span class="badge idle">—</span></span>
@@ -521,8 +547,25 @@
       <span id="nfFaceFlipNum">—</span>
       <span id="nfOtherNum">—</span>
     </div>
-    <div class="tip" id="diagTip">—</div>
+    <div class="hud2">
+      <div><small>有效</small><b id="hudBalls">—</b></div>
+      <div><small>均速</small><b id="hudAvg">—</b></div>
+      <div><small>最长连击</small><b id="hudStreak">—</b></div>
+      <div><small>甩鞭</small><b id="hudWhip">—</b></div>
+    </div>
   </div>
+
+  <!-- 会话状态：训练中 / 捡球暂停（暂停时静默击球反馈，过滤捡球弹响） -->
+  <div class="sessbar">
+    <span class="lbl-key">状态</span>
+    <button id="sessTrain" class="chip on">训练中</button>
+    <button id="sessPause" class="chip">捡球/暂停</button>
+    <span id="sessHint" class="hint" style="margin:0;font-size:11px">击球反馈开启</span>
+  </div>
+
+  <!-- 块级标签已取消（2026-11-01 二次拍板）：块边界改为「敲拍 + 一句话口述」，App 内不再有任何块控件 -->
+
+  <!-- 判决内容已并入顶部 hero 卡（2026-12-05 首页重做） -->
 
   <!-- B125：判决卡下方的「本次连接共 N 个窗口」「打标提示」等文字已按用户要求取消 -->
   <!-- 蓝牙耳机/麦克风连接状态（2026-11-01 用户要求上首页）：录音用耳机麦、播报走手机扬声器 -->
@@ -609,6 +652,17 @@
       <button id="offSync" class="chip" type="button">同步</button>
     </div>
     <div id="offList" class="offlist"><div class="hint">还没有下载过脱机记录</div></div>
+  </div>
+</section>
+
+<!-- ================= 页7：挥拍轨迹（3D，独立渲染页，2026-12-05） ================= -->
+<section id="page7" class="page">
+  <div id="trajWrap" style="position:relative;height:calc(100vh - 118px);min-height:420px;
+       background:#060a08;border:1px solid var(--border);border-radius:12px;overflow:hidden">
+    <div id="trajEmpty" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+         color:#7b8794;font-size:13px;text-align:center;padding:24px;line-height:1.8">
+      等待击球数据…<br><span style="font-size:11px;color:#5b6472">打出一球后自动生成轨迹</span>
+    </div>
   </div>
 </section>
 
@@ -2897,6 +2951,8 @@ function onWindow(meta, data) {
   starPopIfPerfect(w);           // B109：完美击球弹⭐（游戏式鼓励）
 
   view.render(data, res.info.peakIdx, meta.t0Index);
+  // 页7 正在看：新球到达后立刻换成这一拍
+  if ($("page7") && $("page7").classList.contains("active")) trajMount();
   } catch (err) { log(`[DBG] onWindow 异常: ${err.message}\n${err.stack}`, "log-fail"); return; }
 
   // ---- 声音反馈：暴击音必触发（任何一球都不允许沉默）----
@@ -3078,10 +3134,11 @@ const FRAME = {
   DEN_LO_MS: 50, DEN_HI_MS: 150,      // 击球后归一窗（随挥段）
   DEN_MIN: 50,                        // 后窗均值下限（deg/s），防止分母过小放大噪声
   RATIO_MAX: 9.5,                     // 判决门限，2026-11-28 含现场数据重标定
+  RATIO_MAX_WIDE: 7.2,                // 甜区率宽门限（2026-12-04 定稿）：只用于甜区率，不点亮打框灯
 };
 
 function frameEvaluate(w) {
-  const r = { deg: NaN, peak: NaN, den: NaN, ratio: NaN, hit: false, why: "" };
+  const r = { deg: NaN, peak: NaN, den: NaN, ratio: NaN, hit: false, wideHit: false, why: "" };
   if (!w || !w.data || !w.meta) return r;
   const t0 = w.meta.t0Index != null ? w.meta.t0Index : findT0Index(w.data);
   if (!(t0 >= PROTO.WINDOW.MICRO_START && t0 <= PROTO.WINDOW.MICRO_END)) {
@@ -3114,6 +3171,8 @@ function frameEvaluate(w) {
   r.den = den * K;
   r.ratio = r.peak / Math.max(r.den, FRAME.DEN_MIN);
   r.hit = Number.isFinite(r.ratio) && r.ratio > FRAME.RATIO_MAX;
+  // 甜区率宽门限（召回更高）：仅参与甜区率统计，不点亮打框灯
+  r.wideHit = Number.isFinite(r.ratio) && r.ratio > FRAME.RATIO_MAX_WIDE;
   r.why = r.hit ? "ratio" : "";
   // 影子量：原 25ms 积分转角（deg），只记录不参与判决，便于与历史数据对照
   const i0 = Math.max(0, t0 - 5), i1 = Math.min(PROTO.WINDOW.MICRO_END + 1, t0 + 20);
@@ -4378,15 +4437,49 @@ function diagnoseSwing(data, t0, form, side) {
 }
 
 
+// 甜区率（2026-12-04 定稿）：= 1 − 宽门限 7.2 判打框率
+// 分母为有效窗（含固件判拍框窗）；严门限 9.5 只负责打框灯，不参与此统计
+function sessionSweetRate() {
+  let n = 0, wide = 0;
+  for (const w of sessionWindows) {
+    const qc = w.qc ? w.qc.code : null;
+    if (!(qc ? isQcUsable(qc, w.meta) : true)) continue;
+    const f = w.meta && w.meta.frame;
+    if (!f) continue;
+    if (!Number.isFinite(f.ratio) && qc !== QC.FAIL_FRAME_HIT) continue;
+    n++;
+    if (f.wideHit || qc === QC.FAIL_FRAME_HIT) wide++;
+  }
+  return n ? { rate: 1 - wide / n, n, wide } : null;
+}
+
 function updateDiagnosis(w) {
   updateFrame(w); // 打框行独立于引拍/随挥，先刷（无效窗口也要清空）
   nfRender(w);    // 2026-11-28：打框不再屏蔽技术页识别项，正反手/引随挥照常渲染
   const tbEl = $("diagBack"), ftEl = $("diagFollow");
   const tbNum = $("diagBackNum"), ftNum = $("diagFollowNum"), tipEl = $("diagTip");
+  const vBack = $("vBack"), vFollow = $("vFollow"), vFwd = $("vFwd"), vSweet = $("vSweet");
+  // 首页口径（2026-12-04 定稿）：引拍/随挥只展示绝对转角，不评级
+  const setVal = (el, txt) => {
+    if (!el) return;
+    const idle = !txt || txt === "—";
+    el.textContent = idle ? "—" : txt;
+    el.classList.toggle("idle", idle);
+  };
+  const sweetTxt = () => {
+    const s = sessionSweetRate();
+    return s && s.n ? `${(s.rate * 100).toFixed(0)}%` : "—";
+  };
+  setVal(vSweet, sweetTxt());
   const idle = (txt) => {
     tbEl.innerHTML = `<span class="badge idle">—</span>`;
     ftEl.innerHTML = `<span class="badge idle">—</span>`;
     tbNum.textContent = "—"; ftNum.textContent = "—";
+    setVal(vBack, "—"); setVal(vFollow, "—"); setVal(vFwd, "—");
+    ["arcBack", "arcFollow"].forEach(id => { const el = $(id); if (el) el.style.strokeDasharray = "0 264"; });
+    const fc = $("faceChip");
+    if (fc) { fc.textContent = "击球点拍面 —"; fc.classList.remove("open"); }
+    const tf2 = $("tellFace"); if (tf2) tf2.className = "wlt";
     tipEl.textContent = txt; tipEl.style.color = "";
   };
   if (!w) { idle(""); return; }
@@ -4430,6 +4523,35 @@ function updateDiagnosis(w) {
   } else {
     ftNum.textContent = "（影子期计算异常，不展示）";
   }
+
+  // 首页数值行（2026-12-04 定稿）：引拍/随挥只显示绝对转角，不评级；前挥起点=起点−T0（负值）
+  setVal(vBack, vol && Number.isFinite(vol.pre_deg) ? `${Math.round(vol.pre_deg)}°` : "—");
+  setVal(vFollow, vol && Number.isFinite(vol.post_deg) ? `${Math.round(vol.post_deg)}°` : "—");
+  const lateV = w.meta && w.meta.late;
+  setVal(vFwd, lateV && Number.isFinite(lateV.fwd_ms) ? `−${Math.round(lateV.fwd_ms)} ms` : "—");
+  setVal(vSweet, sweetTxt());
+
+  // 引拍/随挥小圆表填充（180° 满量程）
+  const arc = (id, deg) => {
+    const el = $(id);
+    if (el) el.style.strokeDasharray = `${Math.min(180, Math.abs(deg || 0)) / 180 * 198} 264`;
+  };
+  arc("arcBack", vol && vol.pre_deg);
+  arc("arcFollow", vol && vol.post_deg);
+
+  // 拍面角（T0 开合角，0=竖直，+90=水平；草案只展示不开阈值判决）
+  let fdeg = null;
+  try {
+    const t0i = Number.isFinite(w.meta.t0Index) ? w.meta.t0Index : 186;
+    fdeg = QM.faceDeg(quatAtIdx(w, t0i));
+  } catch (_) { fdeg = null; }
+  const faceEl = $("faceChip"), tellF = $("tellFace");
+  const faceOk = fdeg != null && Number.isFinite(fdeg);
+  if (faceEl) {
+    faceEl.textContent = faceOk ? `击球点拍面 ${Math.abs(fdeg).toFixed(0)}°` : "击球点拍面 —";
+    faceEl.classList.toggle("open", faceOk && Math.abs(fdeg) > 15);
+  }
+  if (tellF) tellF.className = "wlt" + (faceOk && Math.abs(fdeg) > 15 ? " warn" : "");
 
   // 话术提示（影子期停更，沿用旧口径直到基线稳定后正式启用 vol 文案）
   if (!isQcOk(w.qc.code, w.meta)) { idle("（非有效击球窗，不做动作诊断）"); return; }
@@ -6101,8 +6223,8 @@ function syncJudge() {
   }
   const fr = badgeState("frameBadge"), sq = badgeState("nfSqz");
   const tf = $("tellFrame"), ts = $("tellSqz");
-  if (tf) tf.className = "tell" + (fr.cls === "fail" ? " bad" : fr.cls === "warn" ? " warn" : "");
-  if (ts) ts.className = "tell" + (sq.cls === "fail" ? " bad" : sq.cls === "warn" ? " warn" : "");
+  if (tf) tf.className = "wlt" + (fr.cls === "fail" ? " bad" : fr.cls === "warn" ? " warn" : "");
+  if (ts) ts.className = "wlt" + (sq.cls === "fail" ? " bad" : sq.cls === "warn" ? " warn" : "");
 }
 if ($("judgeRaw")) {
   new MutationObserver(syncJudge).observe($("judgeRaw"),
@@ -7934,6 +8056,15 @@ function reviewRender() {
   $("rvRate").textContent = s.balls ? Math.round(s.rate * 100) + "%" : "—";
   $("rvStreak").textContent = s.bestStreak ? s.bestStreak + " 球" : "—";
   $("rvFrame").textContent = s.balls ? (s.frameHit || 0) + " 球" : "—";
+  // 首页 HUD（2026-12-05 重做）
+  const hud = (id, v) => { const el = $(id); if (el) el.textContent = v; };
+  hud("hudBalls", s.balls || "—");
+  hud("hudAvg", s.avgSpeed ? Math.round(s.avgSpeed) : "—");
+  hud("hudStreak", s.bestStreak || "—");
+  const whipMed = [s.whipFhMed, s.whipBhMed].filter(Number.isFinite);
+  hud("hudWhip", whipMed.length ? Math.round(whipMed.reduce((a, b) => a + b, 0) / whipMed.length) : "—");
+  const sr = sessionSweetRate();
+  hud("vSweet", sr && sr.n ? Math.round(sr.rate * 100) + "%" : "—");
   // 手腕损伤预警（2026-11-12）：今日累计（同日多次训练合并；只含正手 + 峰值≥400°/s 的可评估球）
   const todayKey = fmtDay(Date.now());
   let wEval = 0, wOver = 0, wSum = 0, wYr = 0, wSkip = 0, dayBalls = 0;
@@ -8859,6 +8990,62 @@ if ($("camFsBtn")) $("camFsBtn").addEventListener("click", async () => {
 
 // ---------- 页签切换（页1 打球 / 页6 采集 / 页5 技术 / 页3 我的）----------
 const tabBtns = Array.from(document.querySelectorAll(".tab"));
+// ---------- 页7：挥拍轨迹（由本窗四元数实时生成，形状级轨迹） ----------
+let trajIframe = null, trajPendingShot = null, trajKey = "";
+
+// 每窗 213 个四元数 → 每帧握点/拍头/拍杆/拍面横轴/法向
+function buildShot3D(w) {
+  if (!w || !w.meta || !w.meta.quat) return null;
+  const NQ = PROTO.QUAT.count;
+  const t0 = Number.isFinite(w.meta.t0Index) ? w.meta.t0Index : 186;
+  const t0ms = QM.idxMs(t0);
+  const L = 0.70;
+  const out = { grip: [], head: [], shaft: [], width: [], normal: [], t: [] };
+  for (let k = 0; k < NQ; k++) {
+    const idx = idxForQuatK(k);
+    const q = quatAtIdx(w, idx);
+    if (!q) continue;
+    const ax = rotateVecByQuat(q, [0, 0, -1]);     // 拍杆方向（握把→拍头）
+    const nm = rotateVecByQuat(q, [0, 1, 0]);      // 拍面法向
+    const u = [nm[1]*ax[2] - nm[2]*ax[1], nm[2]*ax[0] - nm[0]*ax[2], nm[0]*ax[1] - nm[1]*ax[0]];
+    const ul = Math.hypot(u[0], u[1], u[2]) || 1;
+    out.shaft.push(ax);
+    out.normal.push(nm);
+    out.width.push([u[0]/ul, u[1]/ul, u[2]/ul]);
+    out.grip.push([ax[0]*L, ax[1]*L, ax[2]*L]);
+    out.head.push([ax[0]*2*L, ax[1]*2*L, ax[2]*2*L]);
+    out.t.push(QM.idxMs(idx) - t0ms);
+  }
+  return out.grip.length >= 12 ? out : null;
+}
+
+function trajMount() {
+  const wrap = $("trajWrap"), empty = $("trajEmpty");
+  if (!wrap) return;
+  const w = currentWindow;
+  const shot = buildShot3D(w);
+  if (!shot) {
+    if (empty) empty.style.display = "flex";
+    return;
+  }
+  if (empty) empty.style.display = "none";
+  const key = `${(w.meta && w.meta.seq) || 0}|${(w.meta && w.meta.timestamp) || 0}|${w.meta.t0Index}`;
+  if (key === trajKey && trajIframe) return;       // 同一拍不重载
+  trajKey = key;
+  trajPendingShot = shot;
+  if (!trajIframe) {
+    trajIframe = document.createElement("iframe");
+    trajIframe.style.cssText = "position:absolute;inset:0;width:100%;height:100%;border:0;background:transparent";
+    wrap.appendChild(trajIframe);
+    window.addEventListener("message", (e) => {
+      if (e.data && e.data.type === "trajReady" && trajPendingShot && trajIframe) {
+        trajIframe.contentWindow.postMessage({ type: "trajShot", shot: trajPendingShot }, "*");
+      }
+    });
+  }
+  trajIframe.src = "traj3d.html?ts=" + Date.now();
+}
+
 function switchPage(id) {
   document.body.classList.toggle("capPage", id === "page6");   // 采集页横屏时收起页头/页签
   tabBtns.forEach(b => b.classList.toggle("active", b.dataset.page === id));
@@ -8870,6 +9057,8 @@ function switchPage(id) {
     if (l) l.scrollTop = l.scrollHeight;
   } else if (id === "page1") {
     reviewRender();           // 2026-11-16：本次训练汇总已并入首页，进页即刷新（幂等入账）
+  } else if (id === "page7") {
+    trajMount();              // 挥拍轨迹：用当前窗口四元数实时生成
   } else if (id === "page6") {
     colRefresh();             // 采集页：大字计数/连接/录音状态
     capPaint();               // 2026-11-05：不再进页自动开摄像头（纯录音采集必须关摄像头）
