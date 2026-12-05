@@ -1,8 +1,12 @@
 // Nexttennis V101 Service Worker — app shell cache for offline PWA
-const CACHE = "nexttennis-v83";   // B164：视频优先直接录 MP4；转封装丢 Opus 音轨也要出 MP4
+const CACHE = "nexttennis-v84";   // v84：轨迹页（traj3d + three.js + GLB 球拍）纳入离线缓存
 const SHELL = [
   "./",
   "./index.html",
+  "./traj3d.html",
+  "./racket_model.js",
+  "./vendor/three.min.js",
+  "./vendor/GLTFLoader.js",
   "./manifest.json",
   "./icon-192.png",
   "./icon-512.png",
@@ -15,7 +19,8 @@ const SHELL = [
 self.addEventListener("install", (e) => {
   e.waitUntil(
     caches.open(CACHE).then((c) =>
-      c.addAll(SHELL).catch(() => {/* non-fatal if CDN unreachable */})
+      // 逐项预缓存：单个资源缺失（如未上传的图标）不应让整份离线缓存失效
+      Promise.all(SHELL.map((u) => c.add(u).catch(() => {})))
     ).then(() => self.skipWaiting())
   );
 });
