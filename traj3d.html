@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>世界系挥拍轨迹 · 手机页</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{width:100%;height:100%;overflow:hidden;background:#05090c;color:#e8eef5;
+    font-family:-apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+  body{display:flex;align-items:center;justify-content:center}
+
+  /* 手机屏幕容器：桌面居中显示 390×844，手机端铺满 */
+  .phone{
+    position:relative;width:min(390px,100vw);height:min(844px,100dvh);
+    display:flex;flex-direction:column;overflow:hidden;
+    background:radial-gradient(120% 80% at 50% 0%,#101d16 0%,#080d11 55%,#05090c 100%);
+    padding:calc(8px + env(safe-area-inset-top)) 14px calc(10px + env(safe-area-inset-bottom));
+    gap:8px;border-radius:0;
+  }
+  @media (min-width:520px){
+    .phone{height:844px;border-radius:38px;border:1px solid #22303c;
+      box-shadow:0 32px 80px rgba(0,0,0,.65),0 0 0 10px #0b1218,0 0 0 11px #1a2530}
+  }
+
+  /* 顶部 */
+  .top{display:flex;align-items:center;gap:10px;flex:none}
+  .icon-btn{width:34px;height:34px;flex:none;display:grid;place-items:center;border-radius:11px;
+    border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:#cbd5e1}
+  .icon-btn svg{width:16px;height:16px}
+  .title{flex:1;min-width:0}
+  .title b{display:block;font-size:15px;line-height:1.2;color:#f4ffdc}
+  .title small{display:block;font-size:9.5px;color:#7f9b8b;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  .meta{display:flex;align-items:center;gap:5px;flex:none;font-size:9px}
+  .chip{padding:3px 8px;border-radius:999px;border:1px solid rgba(255,255,255,.1);
+    background:rgba(255,255,255,.03);color:#cbd5e1;white-space:nowrap}
+  .chip.lime{color:#a3e635;border-color:rgba(163,230,53,.35);background:rgba(163,230,53,.08)}
+  .meta .sp{margin-left:auto;color:#6d8a7a;font-variant-numeric:tabular-nums}
+
+  /* 3D 舞台 */
+  .stage{position:relative;flex:1;min-height:0;border-radius:18px;overflow:hidden;
+    border:1px solid rgba(255,255,255,.08);
+    background:radial-gradient(120% 90% at 50% 22%,#16231c 0%,#0a1016 62%,#070b10 100%);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+  .stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+
+  .legend{position:absolute;left:9px;top:9px;display:flex;gap:8px;align-items:center;
+    padding:5px 9px;border-radius:999px;background:rgba(7,11,16,.66);
+    border:1px solid rgba(255,255,255,.08);font-size:8px;color:#cbd5e1;z-index:4}
+  .legend span{display:flex;align-items:center;gap:3px;white-space:nowrap}
+  .legend i{width:10px;height:2.5px;border-radius:2px;display:inline-block}
+  .legend i.dot{width:5px;height:5px;border-radius:50%}
+
+  .coord{position:absolute;right:9px;top:9px;padding:5px 8px;border-radius:999px;z-index:4;
+    background:rgba(163,230,53,.08);border:1px solid rgba(163,230,53,.28);
+    color:#a3e635;font-size:8px;display:flex;align-items:center;gap:4px}
+  .coord i{width:5px;height:5px;border-radius:50%;background:#a3e635;box-shadow:0 0 6px #a3e635}
+
+  .hint{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);
+    font-size:8.5px;color:#5f7b6b;letter-spacing:1px;z-index:4;white-space:nowrap}
+
+  /* 击球瞬间浮层 */
+  .pop{position:absolute;min-width:150px;padding:9px 12px;z-index:5;pointer-events:none;
+    background:rgba(8,18,12,.92);border:1px solid rgba(163,230,53,.55);border-radius:11px;
+    box-shadow:0 10px 26px rgba(0,0,0,.5);backdrop-filter:blur(8px);
+    opacity:0;transform:translateY(6px);transition:opacity .16s,transform .16s}
+  .pop.show{opacity:1;transform:translateY(0)}
+  .pop .pt{font-size:8.5px;letter-spacing:1.5px;color:#a3e635;font-weight:700;margin-bottom:5px}
+  .pop .pr{display:flex;justify-content:space-between;gap:14px;font-size:10px;line-height:1.75;color:#c9dccf}
+  .pop .pr b{color:#f4ffdc;font-variant-numeric:tabular-nums}
+
+  /* 播放条 */
+  .playbar{display:flex;align-items:center;gap:10px;flex:none}
+  .play-btn{width:38px;height:38px;flex:none;border-radius:50%;border:2px solid #a3e635;
+    background:transparent;color:#a3e635;display:grid;place-items:center;transition:.15s}
+  .play-btn:active{transform:scale(.94);background:rgba(163,230,53,.14)}
+  .play-btn svg{width:14px;height:14px}
+  .track{position:relative;flex:1;height:22px;display:flex;align-items:center}
+  .track .rail{position:absolute;left:0;right:0;height:3px;border-radius:2px;background:rgba(255,255,255,.12)}
+  .track .fill{position:absolute;left:0;height:3px;border-radius:2px;background:#a3e635;width:0}
+  .track .knob{position:absolute;width:11px;height:11px;border-radius:50%;background:#f4ffdc;
+    box-shadow:0 0 8px rgba(163,230,53,.9);left:0;transform:translateX(-50%)}
+  .ptime{font-size:11px;color:#e8eef5;font-variant-numeric:tabular-nums;flex:none;width:46px;text-align:right}
+
+  /* 指标 */
+  .metrics{display:flex;gap:8px;flex:none}
+  .metric{flex:1;padding:8px 10px;border-radius:12px;background:rgba(255,255,255,.035);
+    border:1px solid rgba(255,255,255,.07)}
+  .metric small{display:block;font-size:8px;color:#7f9b8b;letter-spacing:.5px;margin-bottom:2px}
+  .metric b{font-size:15px;color:#f4ffdc;font-variant-numeric:tabular-nums}
+  .metric em{font-size:8.5px;font-style:normal;color:#8ec2a0;margin-left:2px}
+
+  .note{display:flex;gap:7px;padding:7px 9px;border-radius:11px;flex:none;
+    background:rgba(163,230,53,.05);border:1px solid rgba(163,230,53,.14)}
+  .note .ico{color:#a3e635;font-size:11px;line-height:1.2;flex:none}
+  .note b{display:block;font-size:9px;color:#d7e8dc;font-weight:600}
+  .note small{display:block;font-size:8px;color:#6d8a7a;margin-top:1px;line-height:1.4}
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="top">
+    <button class="icon-btn" aria-label="返回">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+    </button>
+    <div class="title">
+      <b>世界系挥拍轨迹</b>
+      <small>球场坐标 · 第 1 组 · 第 38 拍 · 正手</small>
+    </div>
+    <button class="icon-btn" aria-label="收藏">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m12 3 2.6 5.6 6.1.8-4.5 4.2 1.2 6L12 16.8 6.6 19.6l1.2-6L3.3 9.4l6.1-.8L12 3Z"/></svg>
+    </button>
+  </div>
+
+  <div class="meta">
+    <span class="chip lime">正手</span>
+    <span class="chip">平击</span>
+    <span class="chip" id="ballChip">出球 ≈ —</span>
+    <span class="sp" id="topTime">T0 0.00s</span>
+  </div>
+
+  <div class="stage" id="stage">
+    <canvas id="cv"></canvas>
+    <div class="legend">
+      <span><i style="background:#f4ffdc"></i>拍头</span>
+      <span><i style="background:#64b4ff"></i>握点</span>
+      <span><i class="dot" style="background:#fb923c"></i>击球点</span>
+      <span><i style="background:#facc15"></i>出球</span>
+    </div>
+    <div class="coord"><i></i>球场坐标</div>
+    <div class="pop" id="pop">
+      <div class="pt">击球瞬间 · T0</div>
+      <div class="pr"><span>拍头速度</span><b id="popSpeed">—</b></div>
+      <div class="pr"><span>拍面角</span><b id="popAz">—</b></div>
+      <div class="pr"><span>拍面倾角</span><b id="popTilt">—</b></div>
+    </div>
+    <div class="hint">拖动旋转 · 双指缩放 · 双击复位</div>
+  </div>
+
+  <div class="playbar">
+    <button class="play-btn" id="playBtn" aria-label="播放">
+      <svg id="playIcon" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+    </button>
+    <div class="track" id="track">
+      <div class="rail"></div><div class="fill" id="trackFill"></div><div class="knob" id="trackKnob"></div>
+    </div>
+    <div class="ptime" id="time">0.00s</div>
+  </div>
+
+  <div class="metrics">
+    <div class="metric"><small>拍头速度</small><b><span id="mSpeed">—</span><em>km/h</em></b></div>
+    <div class="metric"><small>拍面朝向</small><b><span id="mAz">—</span><em>°</em></b></div>
+    <div class="metric"><small>拍面倾角</small><b><span id="mTilt">—</span><em>°</em></b></div>
+  </div>
+
+  <div class="note">
+    <span class="ico">◎</span>
+    <div>
+      <b>形状级轨迹 · 拍面角可信</b>
+      <small>击球点取甜区（0.555 m）；T0 后随挥段仅作形状参考。</small>
+    </div>
+  </div>
+</div>
+
+<script src="vendor/three.min.js"></script>
+<script src="vendor/GLTFLoader.js"></script>
+<script src="racket_model.js"></script>
+<script src="traj3_data.js?v=17"></script>
+<script>
+window.__bootShot = function (s) {
+/* ============================================================
+   世界系挥拍轨迹 · 手机页
+   拖影 = 帧缓存反馈（afterimage）长曝光
+   ============================================================ */
+const cv = document.getElementById('cv');
+const stage = document.getElementById('stage');
+const $ = id => document.getElementById(id);
+
+/* ---------------- 数据 ---------------- */
+const G = s.grip, H = s.head, SHF = s.shaft, WDF = s.width, NMF = s.normal, TT = s.t;
+const N = G.length;
+
+// T0：t 最接近 0 的帧
+const T0 = TT.reduce((best, t, i) => Math.abs(t) < Math.abs(TT[best]) ? i : best, 0);
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const v3 = a => new THREE.Vector3(a[0], a[1], a[2]);
+const vlen = a => Math.hypot(a[0], a[1], a[2]);
+const unit = a => { const m = vlen(a); return m < 1e-7 ? [1,0,0] : [a[0]/m, a[1]/m, a[2]/m]; };
+const sweet = i => [G[i][0]+SHF[i][0]*0.555, G[i][1]+SHF[i][1]*0.555, G[i][2]+SHF[i][2]*0.555];
+const SWEET_T0 = sweet(T0);
+
+// 预计算每帧信息
+const INFO = [];
+for (let i = 0; i < N; i++) {
+  let n = NMF[i].slice(); if (n[1] < 0) n = n.map(v => -v);
+  const az = Math.atan2(n[0], n[1]) * 180 / Math.PI;
+  const tilt = Math.asin(Math.min(1, Math.abs(n[2]))) * 180 / Math.PI;
+  const a = Math.max(0, i-1), b = Math.min(N-1, i+1);
+  const dt = Math.max(1, TT[b] - TT[a]) / 1000;
+  INFO.push({ az, tilt, sp: vlen([H[b][0]-H[a][0], H[b][1]-H[a][1], H[b][2]-H[a][2]]) / dt });
+}
+const IMPACT = INFO[T0];
+const BALL_SPEED = IMPACT.sp * 1.4;
+const ballDir = (() => { let n = NMF[T0].slice(); if (n[1] < 0) n = n.map(v => -v); return unit(n); })();
+const BALL_KMH = Math.round(BALL_SPEED * 3.6);
+$('ballChip').textContent = '出球 ≈ ' + BALL_KMH + ' km/h';
+
+/* ---------------- three.js 场景 ---------------- */
+const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+const scene = new THREE.Scene();
+scene.add(new THREE.AmbientLight(0xffffff, 0.75));
+const keyLight = new THREE.DirectionalLight(0xffffff, 0.95); keyLight.position.set(2, -3, 4); scene.add(keyLight);
+const rimLight = new THREE.DirectionalLight(0x9effa0, 0.45); rimLight.position.set(-2, 3, 2); scene.add(rimLight);
+
+const camera = new THREE.PerspectiveCamera(38, 1, 0.05, 80);
+camera.up.set(0, 0, 1);
+const cam = { yaw: 0, pitch: 0.16, zoom: 1 };
+const target = new THREE.Vector3();
+let DIST = 4, VW = 1, VH = 1;
+
+function placeCam() {
+  const cp = Math.cos(cam.pitch), d = DIST * cam.zoom;
+  camera.position.set(
+    target.x + d * cp * Math.cos(cam.yaw),
+    target.y + d * cp * Math.sin(cam.yaw),
+    target.z + d * Math.sin(cam.pitch)
+  );
+  camera.lookAt(target);
+}
+
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  if (!w || !h) return;
+  renderer.setSize(w, h, false);
+  VW = w; VH = h;
+  // 只按击球前后 ±300ms 的范围取景，让球拍在手机屏里足够大、拖影看得清
+  const mn = [1e9,1e9,1e9], mx = [-1e9,-1e9,-1e9];
+  for (let i = 0; i < N; i++) {
+    if (Math.abs(TT[i]) > 300) continue;
+    for (const p of [H[i], G[i]]) for (let k = 0; k < 3; k++) {
+      mn[k] = Math.min(mn[k], p[k]); mx[k] = Math.max(mx[k], p[k]);
+    }
+  }
+  target.set((mn[0]+mx[0])/2, (mn[1]+mx[1])/2, (mn[2]+mx[2])/2);
+  const R = Math.hypot(mx[0]-mn[0], mx[1]-mn[1], mx[2]-mn[2]) * 0.5;
+  const vfov = 38 * Math.PI / 180, hfov = 2 * Math.atan(Math.tan(vfov/2) * w / h);
+  DIST = R / Math.sin(Math.max(0.1, Math.min(vfov/2, hfov/2))) * 0.62;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  placeCam();
+}
+new ResizeObserver(resize).observe(stage);
+window.addEventListener('orientationchange', () => setTimeout(resize, 120));
+
+/* ---------------- 场地（地面与原点比挥拍起点再低 1m） ---------------- */
+const GROUND_DROP = 1.0;
+const FLOOR = (() => { let m = 1e9; for (let i = 0; i < N; i++) m = Math.min(m, G[i][2]); return m - GROUND_DROP - 0.012; })();
+const grid = new THREE.GridHelper(4, 8, 0x2f5039, 0x1e3329);
+grid.rotation.x = Math.PI / 2;
+grid.material.transparent = true; grid.material.opacity = 0.5;
+grid.position.z = FLOOR;
+scene.add(grid);
+
+// 世界坐标原点（地面高度）
+const originAxes = new THREE.AxesHelper(0.5);
+originAxes.position.set(0, 0, FLOOR + 0.002);
+scene.add(originAxes);
+const originDot = new THREE.Mesh(new THREE.SphereGeometry(0.02, 10, 10),
+  new THREE.MeshBasicMaterial({ color: 0x9aa8b4 }));
+originDot.position.set(0, 0, FLOOR + 0.004);
+scene.add(originDot);
+
+function ringLine(cx, cy, r, color, op) {
+  const pts = [];
+  for (let a = 0; a <= 64; a++) {
+    const th = a / 64 * Math.PI * 2;
+    pts.push(new THREE.Vector3(cx + Math.cos(th)*r, cy + Math.sin(th)*r, FLOOR + 0.003));
+  }
+  return new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),
+    new THREE.LineBasicMaterial({ color, transparent: true, opacity: op }));
+}
+scene.add(ringLine(SWEET_T0[0], SWEET_T0[1], 0.32, 0xa3e635, 0.20));
+scene.add(ringLine(SWEET_T0[0], SWEET_T0[1], 0.70, 0xa3e635, 0.10));
+
+/* ---------------- 轨迹静态线 ---------------- */
+function addLine(points, color, op, dash) {
+  if (!points || points.length < 2) return;
+  const mat = dash
+    ? new THREE.LineDashedMaterial({ color, transparent: true, opacity: op, dashSize: 0.05, gapSize: 0.05 })
+    : new THREE.LineBasicMaterial({ color, transparent: true, opacity: op });
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points.map(v3)), mat);
+  if (dash) line.computeLineDistances();
+  line.frustumCulled = false;
+  scene.add(line);
+}
+const iA = Math.max(0, TT.findIndex(t => t >= TT[T0] - 45));
+const iB = Math.max(iA, Math.min(N - 1, TT.findIndex(t => t > TT[T0] + 45) - 1));
+addLine(H.slice(0, iA + 1), 0xe8eef5, 0.42, false);
+addLine(H.slice(iA, iB + 1), 0xa3e635, 0.75, false);
+addLine(H.slice(iB), 0x64b4ff, 0.40, true);
+addLine(G, 0x64b4ff, 0.32, true);
+
+/* ---------------- 标记 / 网球 ---------------- */
+const impactMark = new THREE.Mesh(new THREE.OctahedronGeometry(0.032),
+  new THREE.MeshBasicMaterial({ color: 0xfb923c }));
+impactMark.position.copy(v3(SWEET_T0));
+scene.add(impactMark);
+
+const impactHalo = new THREE.Mesh(new THREE.RingGeometry(0.05, 0.057, 36),
+  new THREE.MeshBasicMaterial({ color: 0xfb923c, transparent: true, opacity: 0.5, side: THREE.DoubleSide }));
+impactHalo.position.copy(v3(SWEET_T0));
+scene.add(impactHalo);
+
+const ball = new THREE.Mesh(new THREE.SphereGeometry(0.031, 16, 16),
+  new THREE.MeshStandardMaterial({ color: 0xe3f56a, emissive: 0x5a7a12, emissiveIntensity: 0.5, roughness: 0.55, transparent: true }));
+scene.add(ball);
+const ballLine = new THREE.Line(new THREE.BufferGeometry(),
+  new THREE.LineBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.6 }));
+ballLine.frustumCulled = false;
+scene.add(ballLine);
+
+function updateBall(i) {
+  const dist = BALL_SPEED * Math.max(0, TT[i]) / 1000;
+  const pos = v3(SWEET_T0).addScaledVector(v3(ballDir), dist);
+  ball.position.copy(pos);
+  ball.material.opacity = clamp(1.4 - dist / 2.2, 0, 1);
+  const vis = dist > 0 && dist < 2.6;
+  ball.visible = vis; ballLine.visible = vis;
+  if (vis) {
+    ballLine.geometry.dispose();
+    ballLine.geometry = new THREE.BufferGeometry().setFromPoints([v3(SWEET_T0), pos]);
+  }
+}
+
+/* ============================================================
+   球拍 + 长曝光拖影
+   ============================================================ */
+const GLB_SCALE = 0.700 / 1.906;
+const GRIP_END_LOCAL_Z = -1.117 * GLB_SCALE;
+
+let racket = null;
+const poseQ = new THREE.Quaternion();
+
+function racketPose(i) {
+  const sh = unit(SHF[i]), wd = unit(WDF[i]), nm = unit(NMF[i]);
+  const basis = new THREE.Matrix4().makeBasis(v3(wd), v3(nm).negate(), v3(sh));
+  poseQ.setFromRotationMatrix(basis);
+  const pos = v3(G[i]).addScaledVector(v3(sh), -GRIP_END_LOCAL_Z);
+  return { q: poseQ, p: pos };
+}
+function updateRacket(i) {
+  if (!racket) return;
+  const { q, p } = racketPose(i);
+  racket.quaternion.copy(q);
+  racket.position.copy(p);
+}
+
+/* ============================================================
+   长曝光拉丝：拍框上的每个点各自拖出一条长弧线（像刷子）
+   - 每个“刷毛”= 拍框某点最近 SMEAR_WINDOW_MS 的运动轨迹
+   - 越旧越淡；拍速越快，弧线越长
+   ============================================================ */
+const SMEAR_WINDOW_MS = 300;   // 曝光时间窗
+const SMEAR_FRAMES = 44;       // 最多取多少历史帧
+const SMEAR_RIM_PTS = 32;      // 拍框一圈的刷毛数量
+const SMEAR_HALF_LEN = 0.17;   // 拍框半长（沿拍杆）
+const SMEAR_HALF_WID = 0.105;  // 拍框半宽（沿拍面横轴）
+const SMEAR_ALPHA = 0.42;      // 最新端透明度
+const SMEAR_TINT = new THREE.Color(0xeaf7ef);
+
+let smear = null, smearGeo = null, smearMat = null;
+let smearAttrPos = null, smearAttrA = null;
+let streakReady = false;
+let lastStreakPts = 0, lastStreakLen = 0;
+
+const _mS = new THREE.Vector3();
+const _mW = new THREE.Vector3();
+const _mC = new THREE.Vector3();
+const _rimBuf = new Float32Array(SMEAR_FRAMES * SMEAR_RIM_PTS * 3);
+
+function initStreak() {
+  if (smear) return;
+  const vertCount = SMEAR_RIM_PTS * (SMEAR_FRAMES - 1) * 2;
+  const pos = new Float32Array(vertCount * 3);
+  const alpha = new Float32Array(vertCount);
+
+  smearGeo = new THREE.BufferGeometry();
+  smearAttrPos = new THREE.BufferAttribute(pos, 3);
+  smearAttrA = new THREE.BufferAttribute(alpha, 1);
+  smearGeo.setAttribute('position', smearAttrPos);
+  smearGeo.setAttribute('aAlpha', smearAttrA);
+  smearGeo.setDrawRange(0, 0);
+
+  smearMat = new THREE.ShaderMaterial({
+    uniforms: { uTint: { value: SMEAR_TINT } },
+    vertexShader: [
+      'attribute float aAlpha;',
+      'varying float vA;',
+      'void main(){',
+      '  vA = aAlpha;',
+      '  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);',
+      '}'
+    ].join('\n'),
+    fragmentShader: [
+      'uniform vec3 uTint;',
+      'varying float vA;',
+      'void main(){',
+      '  if (vA <= 0.002) discard;',
+      '  gl_FragColor = vec4(uTint, vA);',
+      '}'
+    ].join('\n'),
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    side: THREE.DoubleSide
+  });
+
+  smear = new THREE.LineSegments(smearGeo, smearMat);
+  smear.frustumCulled = false;
+  smear.renderOrder = 1;
+  smear.visible = false;
+  scene.add(smear);
+  streakReady = true;
+}
+
+/**
+ * 每帧重建：拍框每个点沿最近 SMEAR_WINDOW_MS 的轨迹各拖一条线
+ */
+function updateStreak(i) {
+  if (!streakReady) return;
+  const tEnd = TT[i];
+
+  // 历史帧（从新到旧）
+  const frames = [];
+  for (let j = i - 1; j >= 0 && frames.length < SMEAR_FRAMES; j--) {
+    frames.push(j);
+    if (tEnd - TT[j] >= SMEAR_WINDOW_MS) break;
+  }
+  const n = frames.length;
+  lastStreakPts = n;
+  if (n < 2) { smear.visible = false; return; }
+
+  // 1) 预计算每帧的拍框轮廓点（从旧到新存）
+  for (let k = 0; k < n; k++) {
+    const j = frames[k];              // k=0 最新
+    const base = (n - 1 - k) * SMEAR_RIM_PTS * 3;  // 旧的先存
+    _mS.fromArray(SHF[j]).normalize();
+    _mW.fromArray(WDF[j]).normalize();
+    _mC.set(
+      H[j][0] - _mS.x * SMEAR_HALF_LEN,
+      H[j][1] - _mS.y * SMEAR_HALF_LEN,
+      H[j][2] - _mS.z * SMEAR_HALF_LEN
+    );
+    for (let t = 0; t < SMEAR_RIM_PTS; t++) {
+      const ang = t / SMEAR_RIM_PTS * Math.PI * 2;
+      const cx = Math.cos(ang) * SMEAR_HALF_WID;
+      const sy = Math.sin(ang) * SMEAR_HALF_LEN;
+      const o = base + t * 3;
+      _rimBuf[o]     = _mC.x + _mW.x * cx + _mS.x * sy;
+      _rimBuf[o + 1] = _mC.y + _mW.y * cx + _mS.y * sy;
+      _rimBuf[o + 2] = _mC.z + _mW.z * cx + _mS.z * sy;
+    }
+  }
+
+  // 2) 每个刷毛沿历史帧连成一条线
+  const pos = smearAttrPos.array;
+  const al = smearAttrA.array;
+  let v = 0;
+  for (let t = 0; t < SMEAR_RIM_PTS; t++) {
+    for (let k = 0; k < n - 1; k++) {
+      const aOld = (k * SMEAR_RIM_PTS + t) * 3;          // 旧
+      const aNew = ((k + 1) * SMEAR_RIM_PTS + t) * 3;    // 新
+      pos[v*3]     = _rimBuf[aOld];
+      pos[v*3 + 1] = _rimBuf[aOld + 1];
+      pos[v*3 + 2] = _rimBuf[aOld + 2];
+      pos[(v+1)*3]     = _rimBuf[aNew];
+      pos[(v+1)*3 + 1] = _rimBuf[aNew + 1];
+      pos[(v+1)*3 + 2] = _rimBuf[aNew + 2];
+      const ageOld = (n - 1 - k) / (n - 1);              // 1=最旧
+      const ageNew = (n - 2 - k) / (n - 1);
+      al[v]     = SMEAR_ALPHA * Math.pow(Math.max(0, 1 - ageOld), 1.2);
+      al[v + 1] = SMEAR_ALPHA * Math.pow(Math.max(0, 1 - ageNew), 1.2);
+      v += 2;
+    }
+  }
+
+  if (n >= 2) {
+    const j0 = frames[n - 1], j1 = frames[0];
+    lastStreakLen = vlen([H[j1][0]-H[j0][0], H[j1][1]-H[j0][1], H[j1][2]-H[j0][2]]);
+  }
+
+  if (v < 2) { smear.visible = false; return; }
+  smearGeo.setDrawRange(0, v);
+  smearAttrPos.needsUpdate = true;
+  smearAttrA.needsUpdate = true;
+  smear.visible = true;
+}
+
+/** 兼容旧调用：暂停/拖动时把拉丝定格在当前帧 */
+function bakeTrail(i) {
+  updateStreak(i);
+}
+
+/* ---------- GLB 加载 ---------- */
+function sanitizeGlb(buf) {
+  const dv = new DataView(buf);
+  const jsonLen = dv.getUint32(12, true);
+  const j = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jsonLen)));
+  delete j.images; delete j.textures; delete j.samplers; delete j.extensionsUsed;
+  (j.materials || []).forEach(m => {
+    delete m.normalTexture; delete m.occlusionTexture; delete m.emissiveTexture; delete m.extensions;
+    const p = m.pbrMetallicRoughness || (m.pbrMetallicRoughness = {});
+    delete p.baseColorTexture; delete p.metallicRoughnessTexture;
+    if (!p.baseColorFactor) p.baseColorFactor = [0.82, 0.85, 0.88, 1];
+    if (p.metallicFactor == null) p.metallicFactor = 0.35;
+    if (p.roughnessFactor == null) p.roughnessFactor = 0.45;
+  });
+  let jb = new TextEncoder().encode(JSON.stringify(j));
+  const pad = (4 - (jb.length % 4)) % 4;
+  if (pad) { const t = new Uint8Array(jb.length + pad); t.set(jb); t.fill(0x20, jb.length); jb = t; }
+  const binOff = 20 + jsonLen;
+  const binLen = dv.getUint32(binOff, true);
+  const out = new ArrayBuffer(12 + 8 + jb.length + 8 + binLen);
+  const ou = new Uint8Array(out), od = new DataView(out);
+  ou.set([103,108,84,70], 0); od.setUint32(4,2,true); od.setUint32(8,out.byteLength,true);
+  od.setUint32(12,jb.length,true); ou.set([74,83,79,78],16); ou.set(jb,20);
+  od.setUint32(20+jb.length,binLen,true); ou.set([66,73,78,0],24+jb.length);
+  ou.set(new Uint8Array(buf, binOff+8, binLen), 28+jb.length);
+  return out;
+}
+
+function onRacketReady(g) {
+  racket = g.scene;
+  racket.traverse(o => {
+    if (o.isMesh && o.material) {
+      o.material.metalness = 0.12;
+      o.material.roughness = 0.5;
+      o.material.emissive = new THREE.Color(0x1a3a2a);
+      o.material.emissiveIntensity = 0.3;
+      o.material.transparent = false;
+      o.material.depthWrite = true;
+      o.material.depthTest = true;
+      o.renderOrder = 2;
+    }
+  });
+  racket.scale.setScalar(GLB_SCALE);
+  scene.add(racket);
+  afterRacketReady();
+}
+
+/** 球拍就绪后的公共收尾：初始化拉丝 + 启动播放 */
+function afterRacketReady() {
+  updateRacket(frame);
+  resize();
+  initStreak();
+  updateStreak(frame);    // 初始就带一段拉丝
+  applyStartParam();      // ?t= / ?play= 调试参数 / 默认自动循环播放
+}
+
+function buildFallbackRacket() {
+  // GLB 失败时的兜底：几何球拍，保证拖影/播放仍可见
+  const grp = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: 0xdfe7ec, metalness: 0.15, roughness: 0.45,
+    emissive: 0x1a3a2a, emissiveIntensity: 0.3 });
+  const head = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.014, 10, 40), mat);
+  head.scale.set(0.95, 1.25, 1);
+  head.position.set(0, 0, 0.30);
+  grp.add(head);
+  const throat = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.017, 0.34, 10), mat);
+  throat.position.set(0, 0, 0.06);
+  throat.rotation.x = Math.PI / 2;
+  grp.add(throat);
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.018, 0.26, 10), mat);
+  handle.position.set(0, 0, -0.23);
+  handle.rotation.x = Math.PI / 2;
+  grp.add(handle);
+  return grp;
+}
+
+function loadRacket() {
+  const b64 = window.RACKET_GLB_B64;
+  const useFallback = () => {
+    racket = buildFallbackRacket();
+    scene.add(racket);
+    afterRacketReady();
+  };
+  if (!b64) { useFallback(); return; }
+  try {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    new THREE.GLTFLoader().parse(sanitizeGlb(bytes.buffer), '', onRacketReady,
+      e => { console.warn('GLB parse failed, using fallback', e); useFallback(); });
+  } catch (e) {
+    console.warn('GLB load failed, using fallback', e);
+    useFallback();
+  }
+}
+
+/* ---------------- 相机交互 ---------------- */
+const pointers = new Map();
+let dragX = 0, dragY = 0, pinchD0 = 0, pinchZ0 = 1;
+
+cv.addEventListener('pointerdown', e => {
+  cv.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 1) { dragX = e.clientX; dragY = e.clientY; }
+  else if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    pinchD0 = Math.hypot(a.x - b.x, a.y - b.y);
+    pinchZ0 = cam.zoom;
+  }
+});
+cv.addEventListener('pointermove', e => {
+  if (!pointers.has(e.pointerId)) return;
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 1) {
+    cam.yaw += (e.clientX - dragX) * 0.008;
+    cam.pitch = clamp(cam.pitch + (e.clientY - dragY) * 0.006, -0.2, 1.2);
+    dragX = e.clientX; dragY = e.clientY;
+    placeCam();
+  } else if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (pinchD0 > 1) cam.zoom = clamp(pinchZ0 * pinchD0 / d, 0.55, 2.2);
+    placeCam();
+  }
+});
+function endPointer(e) {
+  pointers.delete(e.pointerId);
+  if (pointers.size === 1) { const p = [...pointers.values()][0]; dragX = p.x; dragY = p.y; }
+}
+cv.addEventListener('pointerup', endPointer);
+cv.addEventListener('pointercancel', endPointer);
+cv.addEventListener('dblclick', () => { cam.yaw = 0; cam.pitch = 0.16; cam.zoom = 1; placeCam(); });
+
+/* ============================================================
+   播放控制
+   ============================================================ */
+const SPEED = 0.32;            // 0.32 倍速
+const HOLD_MS = 900;           // T0 停顿
+let frame = 0, playing = false, simT = TT[0];
+let holdActive = false, holdUntil = 0, heldOnce = false;
+let lastTick = 0;
+
+function frameAt(t) {
+  if (t <= TT[0]) return 0;
+  if (t >= TT[N-1]) return N-1;
+  let lo = 0, hi = N - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (TT[mid] <= t) lo = mid; else hi = mid;
+  }
+  return (t - TT[lo] < TT[hi] - t) ? lo : hi;
+}
+
+function applyFrame(i) {
+  frame = clamp(i, 0, N - 1);
+  updateRacket(frame);
+  updateStreak(frame);
+  updateBall(frame);
+  updateHUD();
+}
+
+function updateHUD() {
+  const info = INFO[frame];
+  const t = TT[frame];
+  $('time').textContent = (t >= 0 ? '+' : '') + (t / 1000).toFixed(2) + 's';
+  $('topTime').textContent = 'T0 ' + (t / 1000).toFixed(2) + 's';
+  $('mSpeed').textContent = (info.sp * 3.6).toFixed(0);
+  $('mAz').textContent = info.az.toFixed(0);
+  $('mTilt').textContent = info.tilt.toFixed(1);
+
+  const pct = frame / (N - 1);
+  $('trackFill').style.width = (pct * 100) + '%';
+  $('trackKnob').style.left = (pct * 100) + '%';
+
+  // 击球浮层：T0 之后一直保持，数据固定为 T0 值；固定在左下角，不遮挡球拍
+  const pop = $('pop');
+  if (frame >= T0) {
+    $('popSpeed').textContent = (IMPACT.sp * 3.6).toFixed(0) + ' km/h';
+    $('popAz').textContent = IMPACT.az.toFixed(0) + '°';
+    $('popTilt').textContent = IMPACT.tilt.toFixed(1) + '°';
+    pop.style.left = '10px';
+    pop.style.top  = Math.max(44, VH - 132) + 'px';
+    pop.classList.add('show');
+  } else {
+    pop.classList.remove('show');
+  }
+}
+
+function setPlaying(v, silentSeed) {
+  playing = v;
+  playIconUpdate();
+  if (!v && !silentSeed) bakeTrail(frame);   // 暂停：冻结一张完整长曝光拖影
+}
+
+function playIconUpdate() {
+  $('playIcon').innerHTML = playing
+    ? '<path d="M7 5h3v14H7zM14 5h3v14h-3z"/>'
+    : '<path d="M8 5v14l11-7z"/>';
+}
+
+function startPlay() {
+  if (simT >= TT[N - 1] - 1 || frame >= N - 1) { simT = TT[0]; heldOnce = false; }
+  else simT = TT[frame];
+  holdActive = false; endPauseUntil = 0; lastTick = 0;
+  setPlaying(true);
+}
+
+/* URL 调试参数：?t=-400（毫秒，定位到该时刻）&play=0（不自动播放） */
+function applyStartParam() {
+  const q = new URLSearchParams(location.search);
+  const tRaw = q.get('t'), playRaw = q.get('play');
+  if (tRaw !== null && !isNaN(+tRaw)) {
+    simT = clamp(+tRaw, TT[0], TT[N - 1]);
+    heldOnce = simT >= TT[T0];
+    holdActive = false;
+    applyFrame(frameAt(simT));
+    bakeTrail(frame);
+    if (playRaw === '1') setPlaying(true);
+    else setPlaying(false, true);
+  } else if (playRaw === '0') {
+    applyFrame(0);
+    bakeTrail(0);
+    setPlaying(false, true);
+  } else {
+    startPlay();          // 默认自动循环播放
+  }
+}
+
+/* ---------------- 主循环 ---------------- */
+let endPauseUntil = 0;
+function tick(ts) {
+  const now = ts || performance.now();
+  if (!lastTick) lastTick = now;
+  const dt = Math.min(0.05, (now - lastTick) / 1000);
+  lastTick = now;
+
+  if (playing) {
+    if (holdActive) {
+      // T0 停顿：画面静止，拖影冻结
+      if (now >= holdUntil) {
+        holdActive = false;
+        simT = TT[T0] + 1;
+      }
+    } else if (endPauseUntil) {
+      // 循环末尾短停顿
+      if (now >= endPauseUntil) {
+        endPauseUntil = 0;
+        simT = TT[0];
+        heldOnce = false;
+        applyFrame(0);
+        bakeTrail(0);
+      }
+    } else {
+      simT += dt * 1000 * SPEED;
+      if (!heldOnce && simT >= TT[T0]) {
+        simT = TT[T0];
+        heldOnce = true;
+        holdActive = true;
+        holdUntil = now + HOLD_MS;
+      }
+      if (simT >= TT[N - 1]) {
+        simT = TT[N - 1];
+        endPauseUntil = now + 900;   // 播完停 0.9s 再循环
+      }
+      const next = frameAt(simT);
+      if (next !== frame) applyFrame(next);
+    }
+  }
+
+  renderer.setRenderTarget(null);
+  renderer.setClearColor(0x000000, 0);
+  renderer.clear();
+  renderer.render(scene, camera);
+  impactHalo.lookAt(camera.position);
+
+  window.__dbg = {
+    playing, frame, t: TT[frame], simT,
+    trail: streakReady, racket: !!racket, speed: +INFO[frame].sp.toFixed(1),
+    streak: streakReady ? {
+      len: +lastStreakLen.toFixed(2),
+      pts: lastStreakPts,
+      vis: smear.visible
+    } : null
+  };
+
+  requestAnimationFrame(tick);
+}
+
+/* ---------------- 进度条拖动 ---------------- */
+let scrubbing = false;
+function seekFromEvent(e) {
+  const r = $('track').getBoundingClientRect();
+  const pct = clamp((e.clientX - r.left) / r.width, 0, 1);
+  const t = TT[0] + pct * (TT[N - 1] - TT[0]);
+  simT = t;
+  holdActive = false;
+  endPauseUntil = 0;
+  heldOnce = t >= TT[T0];
+  applyFrame(frameAt(t));
+  bakeTrail(frame);       // 拖动时用历史姿态烘焙完整拖影
+}
+$('track').addEventListener('pointerdown', e => {
+  scrubbing = true;
+  $('track').setPointerCapture(e.pointerId);
+  if (playing) setPlaying(false, true);
+  seekFromEvent(e);
+});
+$('track').addEventListener('pointermove', e => { if (scrubbing) seekFromEvent(e); });
+$('track').addEventListener('pointerup', () => { scrubbing = false; });
+$('track').addEventListener('pointercancel', () => { scrubbing = false; });
+
+$('playBtn').addEventListener('click', () => {
+  if (playing) setPlaying(false);
+  else startPlay();
+});
+
+/* ---------------- 启动 ---------------- */
+resize();
+applyFrame(0);
+loadRacket();
+requestAnimationFrame(tick);
+};   // end __bootShot
+
+/* 来自 App 首页的窗口数据注入 */
+window.addEventListener('message', (e) => {
+  const d = e.data || {};
+  if (d.type === 'trajShot' && d.shot && !window.__booted) {
+    window.__booted = true;
+    window.__bootShot(d.shot);
+  }
+});
+window.parent.postMessage({ type: 'trajReady' }, '*');
+</script>
+</body>
+</html>
