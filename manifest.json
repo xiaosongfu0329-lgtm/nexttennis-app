@@ -1,0 +1,51 @@
+{
+  "name": "Nexttennis V101 · 击球数据接收台",
+  "short_name": "Nexttennis",
+  "description": "网球传感器冲击窗口接收、QC 校验与可视化",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0d1117",
+  "theme_color": "#0d1117",
+  "lang": "zh-CN",
+  "categories": ["sports", "utilities"],
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-192-maskable.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icon-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "连接真实设备",
+      "short_name": "真实设备",
+      "url": "./index.html?mode=impact"
+    },
+    {
+      "name": "Mock 测试",
+      "short_name": "Mock",
+      "url": "./index.html?mode=mock"
+    }
+  ]
+}
