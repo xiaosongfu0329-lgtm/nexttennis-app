@@ -969,7 +969,7 @@
        background:#060a08;border:1px solid var(--border);border-radius:12px;overflow:hidden">
     <div id="trajEmpty" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
          color:#7b8794;font-size:13px;text-align:center;padding:24px;line-height:1.8">
-      等待击球数据…<br><span style="font-size:11px;color:#5b6472">打出一球后自动生成轨迹</span>
+      等待击球数据…
     </div>
   </div>
 </section>
@@ -1017,8 +1017,6 @@
       <button id="cNextBlk">▶</button>
     </div>
     <div class="c-phrase" id="cPhrase">—</div>
-    <p class="c-hint" id="cBlkTip" style="color:var(--fg)">—</p>
-    <p class="c-hint">敲拍+口述=块边界；每球可报一词（好球/差球/打框/过晚）</p>
   </div>
 
   <div class="panel">
@@ -1043,11 +1041,6 @@
       <button id="exportPackBtn" class="chip" style="border-color:var(--accent);color:var(--accent)">导出采集包</button>
     </div>
     <div class="c-hint" id="packStat"></div>
-    <!-- 2026-11-02 锁屏兜底：醒目提示用户（2026-11-03 合并成两行，给 micNow 腾高度） -->
-    <p class="c-hint" style="color:var(--fail);font-weight:600;margin-top:4px">
-      📱 开拍前确认：自动锁屏/息屏 = <u>永不</u>，省电模式关闭。
-    </p>
-    <p class="c-hint">iOS 可开「引导式访问」（三次电源键）锁前台，训练完再解。</p>
   </div>
 </section>
 
@@ -1055,19 +1048,12 @@
 <section id="page5" class="page">
   <div class="panel" style="margin-top:0">
     <select id="winSel" style="width:100%"></select>
-    <h2 style="margin-top:10px">12×396 物理波形（1.77s 混合速率窗口：前1.20s + 后0.57s，LSM6DSV320X）</h2>
+    <h2 style="margin-top:10px">物理波形（1.77s 窗口）</h2>
     <div id="chart"></div>
-  </div>
-
-  <!-- APP-B72 新增识别项（标定中）：只进技术页，家庭视图不出现；判决数值待标定 -->
-  <div class="panel">
-    <h2>识别项特征（标定中，仅供采集观察）</h2>
-    <div id="nfBox" class="thr-box">—</div>
   </div>
 
   <div class="panel">
     <h2>窗口打标</h2>
-    <p class="hint">对上面下拉框选中的窗口打标；逐球标签用语音（首页有提示词），这里只留质控三键。</p>
     <div class="actions" style="margin-top:6px">
       <button id="labelPassBtn" class="pass">【合格】</button>
       <button id="labelFailBtn" class="fail">【废球】</button>
@@ -1076,68 +1062,78 @@
   </div>
 
   <div class="panel">
-    <h2>连接状态</h2>
-    <div class="kv"><span>模式</span><span class="v" id="devMode">—</span></div>
-    <div class="kv"><span>App 版本</span><span class="v" id="appVer">—</span></div>
-    <div class="kv"><span>MTU / 吞吐</span><span class="v" id="devMtu">—</span></div>
-    <div class="kv"><span>已接收窗口</span><span class="v" id="winCount">0</span></div>
-    <div class="kv"><span>分片重组缓存</span><span class="v" id="reasmStat">—</span></div>
-    <div class="kv"><span>BLE 数据流空档</span><span class="v" id="gapStat">—</span></div>
-  </div>
-  <div class="panel">
-    <h2>Sanity Check QC 引擎</h2>
-    <div class="kv"><span>当前判定</span><span id="qcResult"><span class="badge idle">待检测</span></span></div>
-    <div class="kv"><span>板上判决</span><span id="qcQuick">—</span></div>
-    <div class="kv"><span>击球类型</span><span id="qcStroke">—</span></div>
-    <div class="kv"><span>旋转类型</span><span id="qcSpin">—</span></div>
-    <div class="kv"><span>Seq 连续性</span><span class="v" id="qcSeq">—</span></div>
-    <div class="kv"><span>峰值 a_Total</span><span class="v" id="qcPeak">—</span></div>
-    <div class="kv"><span>T0 偏移（实测−名义#186）</span><span class="v" id="qcT0">—</span></div>
-    <div class="kv"><span>Spike 跳变</span><span class="v" id="qcSpike">—</span></div>
-    <div class="kv"><span>饱和削顶</span><span class="v" id="qcSat">—</span></div>
-    <div class="kv"><span>Pass Rate</span><span class="v" id="qcPassRate">—</span></div>
-    <div class="kv"><span>硬件连通</span><span id="qcHw"><span class="badge idle">—</span></span></div>
-  </div>
-  <div class="panel">
-    <h2>声音反馈</h2>
-    <div class="kv"><span>暴击音延迟</span><span class="v" id="audioLat">—</span></div>
-    <div class="kv"><span>语音播报</span><span class="v" id="ttsStat">—</span></div>
-    <div class="kv"><span>话术库</span><span class="v" id="voicePackStat">—</span></div>
-    <div class="kv"><span>最近一句</span><span class="v" id="voiceLastStat">—</span></div>
-  </div>
-  <div class="panel">
-    <h2>形态门限 v2（生效值 / 来源）</h2>
+    <h2>形态门限</h2>
     <div id="formThrTech" class="thr-box">—</div>
     <div class="actions" style="margin-top:6px">
       <button id="k3ResetBtn">重置引拍基线（K3）</button>
-      <span class="hint" id="k3ResetStat" style="margin-left:8px">换拍/换人时重置，重新校准 10 球</span>
+      <span class="hint" id="k3ResetStat" style="margin-left:8px"></span>
     </div>
   </div>
+
   <div class="panel">
     <h2>球场朝向标定</h2>
     <div class="actions">
       <button id="courtRecalBtn">重新标定</button>
       <button id="courtVerifyBtn" style="margin-left:8px">校验标定</button>
-      <span class="hint" id="courtVerifyStat" style="margin-left:8px">平放球拍（拍面水平、拍柄指向对面），重新标定保持 2 秒；校验只比对不覆盖</span>
+      <span class="hint" id="courtVerifyStat" style="margin-left:8px"></span>
     </div>
   </div>
-  <div class="panel">
-    <h2>SFLP 姿态指标（当前窗口）</h2>
-    <div class="kv"><span>拍面开合角 @T0</span><span class="v" id="qmFace">—</span></div>
-    <div class="kv"><span>拍面稳定性（T0±50ms）</span><span class="v" id="qmFaceStab">—</span></div>
-    <div class="kv"><span>引拍扇面（T0−500~−50ms）</span><span class="v" id="qmBack">—</span></div>
-    <div class="kv"><span>前挥扇面（T0−50~0ms）</span><span class="v" id="qmFwd">—</span></div>
-    <div class="kv"><span>随挥扇面（T0+40~+400ms）</span><span class="v" id="qmFollow">—</span></div>
-    <div class="kv"><span>全挥拍扇面</span><span class="v" id="qmFan">—</span></div>
-    <div class="kv"><span>挥拍平面倾角</span><span class="v" id="qmPlane">—</span></div>
-    <div class="kv"><span>拍面翻转速度（峰值）</span><span class="v" id="qmFlip">—</span></div>
-    <div class="kv"><span>节奏（引拍/前挥/随挥）</span><span class="v" id="qmRhythm">—</span></div>
-    <div class="actions">
-      <button id="qmExportOne">导出当前窗口指标</button>
-      <button id="qmExportAll" style="margin-left:8px">导出全部窗口指标</button>
-      <span class="hint" id="qmHint" style="margin-left:8px">数据来自该窗四元数；无四元数时显示 —</span>
+
+  <!-- 调试信息默认收起，保留全部数值与导出入口 -->
+  <details class="tech">
+    <summary>调试信息（识别项 / 连接 / QC / 声音 / 姿态）</summary>
+    <div class="panel">
+      <h2>识别项特征</h2>
+      <div id="nfBox" class="thr-box">—</div>
     </div>
-  </div>
+    <div class="panel">
+      <h2>连接状态</h2>
+      <div class="kv"><span>模式</span><span class="v" id="devMode">—</span></div>
+      <div class="kv"><span>App 版本</span><span class="v" id="appVer">—</span></div>
+      <div class="kv"><span>MTU / 吞吐</span><span class="v" id="devMtu">—</span></div>
+      <div class="kv"><span>已接收窗口</span><span class="v" id="winCount">0</span></div>
+      <div class="kv"><span>分片重组缓存</span><span class="v" id="reasmStat">—</span></div>
+      <div class="kv"><span>BLE 数据流空档</span><span class="v" id="gapStat">—</span></div>
+    </div>
+    <div class="panel">
+      <h2>Sanity Check QC 引擎</h2>
+      <div class="kv"><span>当前判定</span><span id="qcResult"><span class="badge idle">待检测</span></span></div>
+      <div class="kv"><span>板上判决</span><span id="qcQuick">—</span></div>
+      <div class="kv"><span>击球类型</span><span id="qcStroke">—</span></div>
+      <div class="kv"><span>旋转类型</span><span id="qcSpin">—</span></div>
+      <div class="kv"><span>Seq 连续性</span><span class="v" id="qcSeq">—</span></div>
+      <div class="kv"><span>峰值 a_Total</span><span class="v" id="qcPeak">—</span></div>
+      <div class="kv"><span>T0 偏移（实测−名义#186）</span><span class="v" id="qcT0">—</span></div>
+      <div class="kv"><span>Spike 跳变</span><span class="v" id="qcSpike">—</span></div>
+      <div class="kv"><span>饱和削顶</span><span class="v" id="qcSat">—</span></div>
+      <div class="kv"><span>Pass Rate</span><span class="v" id="qcPassRate">—</span></div>
+      <div class="kv"><span>硬件连通</span><span id="qcHw"><span class="badge idle">—</span></span></div>
+    </div>
+    <div class="panel">
+      <h2>声音反馈</h2>
+      <div class="kv"><span>暴击音延迟</span><span class="v" id="audioLat">—</span></div>
+      <div class="kv"><span>语音播报</span><span class="v" id="ttsStat">—</span></div>
+      <div class="kv"><span>话术库</span><span class="v" id="voicePackStat">—</span></div>
+      <div class="kv"><span>最近一句</span><span class="v" id="voiceLastStat">—</span></div>
+    </div>
+    <div class="panel">
+      <h2>SFLP 姿态指标</h2>
+      <div class="kv"><span>拍面开合角 @T0</span><span class="v" id="qmFace">—</span></div>
+      <div class="kv"><span>拍面稳定性（T0±50ms）</span><span class="v" id="qmFaceStab">—</span></div>
+      <div class="kv"><span>引拍扇面（T0−500~−50ms）</span><span class="v" id="qmBack">—</span></div>
+      <div class="kv"><span>前挥扇面（T0−50~0ms）</span><span class="v" id="qmFwd">—</span></div>
+      <div class="kv"><span>随挥扇面（T0+40~+400ms）</span><span class="v" id="qmFollow">—</span></div>
+      <div class="kv"><span>全挥拍扇面</span><span class="v" id="qmFan">—</span></div>
+      <div class="kv"><span>挥拍平面倾角</span><span class="v" id="qmPlane">—</span></div>
+      <div class="kv"><span>拍面翻转速度（峰值）</span><span class="v" id="qmFlip">—</span></div>
+      <div class="kv"><span>节奏（引拍/前挥/随挥）</span><span class="v" id="qmRhythm">—</span></div>
+      <div class="actions">
+        <button id="qmExportOne">导出当前窗口指标</button>
+        <button id="qmExportAll" style="margin-left:8px">导出全部窗口指标</button>
+        <span class="hint" id="qmHint" style="margin-left:8px"></span>
+      </div>
+    </div>
+  </details>
 
   <!-- 运行日志：收进技术页底部折叠（APP-B72 界面重组，原独立页2） -->
   <details class="tech">
@@ -1153,7 +1149,6 @@
   <div class="panel" style="margin-top:0">
     <h2>传感器 ↔ 球员</h2>
     <div id="sensorList"></div>
-    <p class="hint">点任意一台传感器，填写该编号对应的球员姓名、身高、年龄、NTRP 水平、球拍长度。连接该传感器时自动套用这些参数。</p>
   </div>
 
   <!-- 块名卡片已删除（2026-11-01 二次拍板）：块边界改由「敲拍窗口 + 同 seq 口述录音」承载，课后离线转写解析 -->
@@ -1173,15 +1168,16 @@
     <div class="actions" style="margin-top:6px;align-items:center">
       <label class="chip" for="videoPick" style="cursor:pointer">选择本次视频…</label>
       <input type="file" id="videoPick" accept="video/*" multiple style="display:none">
-      <span class="hint" id="videoPickStat" style="margin:0">不复制视频，只生成 manifest.csv 随「导出采集包」打包</span>
+      <span class="hint" id="videoPickStat" style="margin:0"></span>
     </div>
-    <p class="hint">「本次全部」= 自本次点击连接以来的全部窗口（含 PASS/拍框/异物），便于对比标定；「当前窗口」只导出技术页下拉框选中的一个窗口。「会话日志」= 连接/断开/重试/空档事件（独立 CSV，与窗口数据无关）。</p>
   </div>
 
-  <div class="panel">
-    <h2>当前生效的形态门限</h2>
-    <div id="formThrShort" class="hint">—</div>
-  </div>
+  <details class="tech">
+    <summary>当前生效的形态门限</summary>
+    <div class="panel">
+      <div id="formThrShort" class="hint">—</div>
+    </div>
+  </details>
 </section>
 
 <!-- 手腕损伤预警 · 专家建议弹层（2026-11-12） -->
