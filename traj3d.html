@@ -157,8 +157,8 @@
   <div class="note">
     <span class="ico">◎</span>
     <div>
-      <b>形状级轨迹 · 拍面角可信</b>
-      <small>击球点取甜区（0.555 m）；T0 后随挥段仅作形状参考。</small>
+      <b>世界系轨迹 · 平移未校准</b>
+      <small>击球点取甜区（0.555 m）；绝对位置未标定，T0 后随挥段仅作形状参考。</small>
     </div>
   </div>
 </div>
@@ -180,6 +180,10 @@ const $ = id => document.getElementById(id);
 /* ---------------- 数据 ---------------- */
 const G = s.grip, H = s.head, SHF = s.shaft, WDF = s.width, NMF = s.normal, TT = s.t;
 const N = G.length;
+if (s.qwcMissing) {
+  const sm = document.querySelector('.note small');
+  if (sm) sm.textContent = '未检测到球场朝向标定，绝对方位以设备上电姿态为参考；绝对位置未标定。';
+}
 
 // T0：t 最接近 0 的帧
 const T0 = TT.reduce((best, t, i) => Math.abs(t) < Math.abs(TT[best]) ? i : best, 0);
