@@ -760,7 +760,7 @@
     <div class="hm-speed-row">
       <div class="hm-mini left is-idle" id="miniBack">
         <svg viewBox="0 0 120 120" aria-hidden="true"></svg>
-        <div class="hm-mini-val"><span class="lbl">引拍</span><b id="vBack" class="idle">—</b><small>基线 80</small></div>
+        <div class="hm-mini-val"><span class="lbl">引拍</span><b id="vBack" class="idle">—</b></div>
       </div>
       <div class="hm-gauge is-idle" id="speedGauge">
         <svg viewBox="0 0 120 120" aria-hidden="true"></svg>
@@ -768,7 +768,7 @@
       </div>
       <div class="hm-mini right is-idle" id="miniRight">
         <svg viewBox="0 0 120 120" aria-hidden="true"></svg>
-        <div class="hm-mini-val"><span class="lbl">随挥</span><b id="vFollow" class="idle">—</b><small>基线 80</small></div>
+        <div class="hm-mini-val"><span class="lbl">随挥</span><b id="vFollow" class="idle">—</b></div>
       </div>
       <div class="hm-warn">
         <span class="hm-warn-label">本组告警</span>
@@ -2948,9 +2948,10 @@ function warmGauge(host, value, max, mini) {
     </linearGradient>` : "";
   const sectorFill = sector ? `<path d="${sector.path}" fill="url(#${sectorId})" opacity=".92"/>` : "";
   const dimFill = dim ? `<path d="${dim.path}" fill="rgba(18,5,2,.68)"/>` : "";
+  const ptrW = mini ? 2.4 : 1.6, ptrGlow = mini ? 5 : 4;
   const pointer = sector ? `
-    <line x1="${sector.p1i.x.toFixed(1)}" y1="${sector.p1i.y.toFixed(1)}" x2="${sector.p1o.x.toFixed(1)}" y2="${sector.p1o.y.toFixed(1)}" stroke="rgba(255,247,237,.5)" stroke-width="4" stroke-linecap="round" filter="url(#${glowId})"/>
-    <line x1="${sector.p1i.x.toFixed(1)}" y1="${sector.p1i.y.toFixed(1)}" x2="${sector.p1o.x.toFixed(1)}" y2="${sector.p1o.y.toFixed(1)}" stroke="#FFF7ED" stroke-width="1.6" stroke-linecap="round"/>` : "";
+    <line x1="${sector.p1i.x.toFixed(1)}" y1="${sector.p1i.y.toFixed(1)}" x2="${sector.p1o.x.toFixed(1)}" y2="${sector.p1o.y.toFixed(1)}" stroke="rgba(255,247,237,.5)" stroke-width="${ptrGlow}" stroke-linecap="round" filter="url(#${glowId})"/>
+    <line x1="${sector.p1i.x.toFixed(1)}" y1="${sector.p1i.y.toFixed(1)}" x2="${sector.p1o.x.toFixed(1)}" y2="${sector.p1o.y.toFixed(1)}" stroke="#FFF7ED" stroke-width="${ptrW}" stroke-linecap="round"/>` : "";
   const mirror = mini && host.classList.contains("right");
   const openGroup = mirror ? `<g transform="translate(${size},0) scale(-1,1)">` : "<g>";
 
@@ -3028,9 +3029,9 @@ function statRing(host, value, min, max) {
     <circle class="stat-dot" cx="${dot.x.toFixed(2)}" cy="${dot.y.toFixed(2)}" r="2.4"/>`;
 }
 // 初始空闲态
-warmGauge($("miniBack"), null, 100, true);
+warmGauge($("miniBack"), null, 200, true);
 warmGauge($("speedGauge"), null, 200, false);
-warmGauge($("miniRight"), null, 100, true);
+warmGauge($("miniRight"), null, 240, true);
 statRing($("statFace"), null, -30, 30);
 statRing($("statFwd"), null, 0, .3);
 statRing($("statPos"), null, -15, 15);
@@ -4896,8 +4897,8 @@ function updateDiagnosis(w) {
     ftEl.innerHTML = `<span class="badge idle">—</span>`;
     tbNum.textContent = "—"; ftNum.textContent = "—";
     setVal(vBack, "—"); setVal(vFollow, "—"); setVal(vFwd, "—");
-    warmGauge($("miniBack"), null, 100, true);
-    warmGauge($("miniRight"), null, 100, true);
+    warmGauge($("miniBack"), null, 200, true);
+    warmGauge($("miniRight"), null, 240, true);
     setGauge(null);
     const fc = $("faceChip");
     if (fc) { fc.textContent = "击球点拍面 —"; fc.classList.remove("open"); }
@@ -4949,15 +4950,15 @@ function updateDiagnosis(w) {
   }
 
   // 首页数值行（2026-12-04 定稿）：引拍/随挥只显示绝对转角，不评级；前挥起点=起点−T0（负值）
-  setVal(vBack, vol && Number.isFinite(vol.pre_deg) ? `${Math.round(vol.pre_deg)}` : "—");
-  setVal(vFollow, vol && Number.isFinite(vol.post_deg) ? `${Math.round(vol.post_deg)}` : "—");
+  setVal(vBack, vol && Number.isFinite(vol.pre_deg) ? `${Math.round(vol.pre_deg)}°` : "—");
+  setVal(vFollow, vol && Number.isFinite(vol.post_deg) ? `${Math.round(vol.post_deg)}°` : "—");
   const lateV = w.meta && w.meta.late;
   setVal(vFwd, lateV && Number.isFinite(lateV.fwd_ms) ? `−${Math.round(lateV.fwd_ms)} ms` : "—");
   setVal(vSweet, sweetTxt());
 
   // 引拍/随挥小圆表（设计稿同款渐变环）
-  warmGauge($("miniBack"), vol && Number.isFinite(vol.pre_deg) ? vol.pre_deg : null, 100, true);
-  warmGauge($("miniRight"), vol && Number.isFinite(vol.post_deg) ? vol.post_deg : null, 100, true);
+  warmGauge($("miniBack"), vol && Number.isFinite(vol.pre_deg) ? vol.pre_deg : null, 200, true);
+  warmGauge($("miniRight"), vol && Number.isFinite(vol.post_deg) ? vol.post_deg : null, 240, true);
 
   // 拍面角（T0 开合角，0=竖直，+90=水平；草案只展示不开阈值判决）
   let fdeg = null;
