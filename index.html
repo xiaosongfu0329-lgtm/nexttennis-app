@@ -691,6 +691,7 @@
 
 <nav class="tabs">
   <button class="tab active" data-page="page1">打球</button>
+  <button class="tab" id="tabTraining" type="button">训练</button>
   <button class="tab" data-page="page7">轨迹</button>
   <button class="tab" data-page="page6">采集</button>
   <button class="tab" data-page="page5">技术</button>
@@ -9859,7 +9860,9 @@ function switchPage(id) {
     try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (_) {}
   }
 }
-tabBtns.forEach(b => b.addEventListener("click", () => switchPage(b.dataset.page)));
+tabBtns.forEach(b => { if (b.dataset.page) b.addEventListener("click", () => switchPage(b.dataset.page)); });
+const tabTraining = $("tabTraining");
+if (tabTraining) tabTraining.addEventListener("click", () => { location.href = "training.html"; });
 
 // B114：采集页竖屏视口下的翻转方向（手机往哪边横由人决定，记在本机）
 try { if (localStorage.getItem("nt_cap_flip") === "1") document.body.classList.add("capFlip"); } catch (_) {}
