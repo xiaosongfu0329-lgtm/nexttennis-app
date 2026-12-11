@@ -683,6 +683,9 @@
                  border: 1px solid rgba(148,163,184,.16); font-size: 10px; color: #94A3B8; }
   .tr-fb-k { font-size: 9px; letter-spacing: .06em; color: #64748B; }
   .tr-fb-main { font-weight: 700; color: #CBD5E1; white-space: nowrap; }
+  .tr-fb-val.ok { color: #A3E635; }
+  .tr-fb-val.bad { color: #FB923C; }
+  .tr-fb-val.base { color: #94A3B8; }
   .tr-fb-val { font-size: 14px; font-weight: 800; color: #E5E7EB;
                font-family: ui-monospace, "Cascadia Code", monospace;
                font-variant-numeric: tabular-nums; }
@@ -797,7 +800,9 @@
           <span id="projName">早引拍</span><span class="chev">▾</span><span class="lock" id="projLock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg></span>
         </button>
         <div class="tr-proj-menu" id="projMenu" role="listbox" hidden>
-          <button class="tr-proj-item on" id="projItem" type="button" role="option">早引拍<small>30 球 / 组 · 先建立个人基线</small></button>
+          <button class="tr-proj-item on" data-proj="early" type="button" role="option">早引拍<small>30 球 / 组 · 前挥时长</small></button>
+          <button class="tr-proj-item" data-proj="sweet" type="button" role="option">甜区命中<small>30 球 / 组 · 甜区命中率</small></button>
+          <button class="tr-proj-item" data-proj="face" type="button" role="option">拍面稳定<small>30 球 / 组 · 击球瞬间拍面角</small></button>
           <div class="tr-proj-note" id="projNote">本组进行中，结束本组后可切换</div>
         </div>
       </div>
@@ -810,9 +815,9 @@
 
     <div class="tr-feedback" id="trFeedback">
       <span class="tr-fb-k">本拍</span>
-      <span class="tr-fb-main">早引拍</span>
+      <span class="tr-fb-main" id="fbMain">早引拍</span>
       <b class="tr-fb-val" id="fbVal">—</b>
-      <span class="tr-fb-unit">ms</span>
+      <span class="tr-fb-unit" id="fbUnit">ms</span>
       <span class="tr-fb-goal" id="fbGoal">目标待基线</span>
       <span class="tr-fb-tag base" id="fbTag">等待第一球</span>
     </div>
@@ -821,7 +826,7 @@
     <div class="hm-progress">
       <div class="hm-prog-top"><span class="hm-big-num" id="progN">0</span><span class="hm-den">/ <span id="progDen">30</span> 有效球</span><span class="hm-state" id="progTag">待开始</span></div>
       <div class="hm-bar"><i id="progBar"></i></div>
-      <div class="hm-prog-sub"><span>达标 <b id="progOK">0</b></span><span>达成率 <b id="progRate">—</b></span><span>剩 <b id="progLeft">50</b> 球</span></div>
+      <div class="hm-prog-sub"><span>达标 <b id="progOK">0</b></span><span>达成率 <b id="progRate">—</b></span><span>剩 <b id="progLeft">30</b> 球</span></div>
     </div>
 
     <!-- 连击 -->
@@ -952,6 +957,7 @@
   <div class="tr-demo">
     <span class="tr-demo-t">演示数据 · 未连接设备</span>
     <button class="chip" id="demoShot" type="button">模拟一球</button>
+    <button class="chip" id="demoFill" type="button">填满本组</button>
     <button class="chip" id="demoReset" type="button">清空本组</button>
   </div>
   <!-- 蓝牙耳机/麦克风连接状态（2026-11-01 用户要求上首页）：录音用耳机麦、播报走手机扬声器 -->
@@ -1193,20 +1199,40 @@ statRing($("statWhip"), null, 0, 100);
 
 (function () {
   "use strict";
-  const state = {
-    project: "早引拍", group: 1, groupSize: 30, shots: [],
-    baseline: null, target: null, paused: false, dayBalls: 0, demo: true
+
+  // 训练项目注册表：新增项目只在这里加一条 + 下拉加一项，不再复制页面逻辑
+  const PROJECTS = {
+    early: {
+      id: "early", name: "早引拍", main: "早引拍", unit: "ms",
+      okTag: "达标", badTag: "偏急", nearTag: "接近",
+      okLabel: "早引拍达标", badLabel: "早引拍偏急", nearLabel: "早引拍接近"
+    },
+    sweet: {
+      id: "sweet", name: "甜区命中", main: "甜区", unit: "",
+      okTag: "达标", badTag: "打框", nearTag: "",
+      okLabel: "甜区达标", badLabel: "甜区待改进", nearLabel: ""
+    },
+    face: {
+      id: "face", name: "拍面稳定", main: "拍面", unit: "°",
+      okTag: "关闭", badTag: "打开", nearTag: "略开",
+      okLabel: "拍面稳定", badLabel: "拍面打开", nearLabel: "拍面略开"
+    }
   };
-  // 正式门限要等基线数据定档；演示暂用「基线中位 +20ms」，页面会明确标注“目标待基线/目标 ≥ N ms”。
+
+  const state = {
+    project: "early", groupSize: 30, shots: [], paused: false, dayBalls: 0, demo: true,
+    baselines: {}, targets: {}, groups: { early: 1, sweet: 1, face: 1 }
+  };
+  // 早引拍：正式门限等基线数据定档；演示暂用「基线中位 +20ms」
   const TARGET_DELTA = 20;
 
   const setTxt = (id, t) => { const el = $(id); if (el) el.textContent = t; };
   const round10 = v => Math.round(v / 10) * 10;
   const median = arr => {
-    const s = arr.slice().sort((a, b) => a - b), m = s.length >> 1;
-    return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+    const a = arr.slice().sort((x, y) => x - y), m = a.length >> 1;
+    return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
   };
-  const avg = arr => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0;
+  const avg = arr => arr.length ? arr.reduce((x, y) => x + y, 0) / arr.length : 0;
 
   let toastTimer = null;
   function toast(msg) {
@@ -1218,11 +1244,31 @@ statRing($("statWhip"), null, 0, 100);
     toastTimer = setTimeout(() => el.classList.remove("on"), 1800);
   }
 
-  function judge(s) {
-    if (state.target == null || state.baseline == null) return null;
-    if (s.ms >= state.target) return "ok";
-    if (s.ms < state.baseline.ms - 10) return "bad";
-    return "near";
+  function currentProject() { return PROJECTS[state.project]; }
+  function currentBaseline() { return state.baselines[state.project] || null; }
+  function currentTarget() { return state.targets[state.project] || null; }
+  function currentGroupNo() { return state.groups[state.project] || 1; }
+
+  // 单拍判定：未建基线时返回 null（基线组不判定）
+  function judge(shot) {
+    const pid = state.project;
+    const base = state.baselines[pid];
+    if (!base) return null;
+    if (pid === "early") {
+      const t = state.targets[pid];
+      if (!t) return null;
+      if (shot.ms >= t.value) return "ok";
+      if (shot.ms < base.ms - 10) return "bad";
+      return "near";
+    }
+    if (pid === "sweet") return shot.sweet ? "ok" : "bad";
+    if (pid === "face") {
+      const a = Math.abs(shot.face);
+      if (a <= 15) return "ok";
+      if (a <= 25) return "near";
+      return "bad";
+    }
+    return null;
   }
 
   function bestStreak() {
@@ -1233,13 +1279,35 @@ statRing($("statWhip"), null, 0, 100);
     return best;
   }
 
+  function tagTitle(p, j) {
+    if (p.id === "early") {
+      if (j === "ok") return "达到目标 " + state.targets.early.value + " ms";
+      if (j === "bad") return "比基线中位还短，提前量不足";
+      return "接近目标，继续加提前量";
+    }
+    if (p.id === "sweet") return j === "ok" ? "击球落在甜区" : "未击中甜区（打框）";
+    if (j === "ok") return "|拍面角| ≤ 15°";
+    if (j === "bad") return "|拍面角| > 25°，拍面打开";
+    return "|拍面角| 15–25°，拍面略开";
+  }
+
+  function setFbVal(text, cls) {
+    const el = $("fbVal");
+    if (!el) return;
+    el.textContent = text;
+    el.className = "tr-fb-val" + (cls ? " " + cls : "");
+  }
+
   function refresh() {
+    const p = currentProject();
+    const base = currentBaseline();
+    const baseGroup = !base;
     const n = state.shots.length;
     const last = n ? state.shots[n - 1] : null;
-    const baseGroup = state.target == null;
     const judged = state.shots.filter(s => judge(s) != null);
     const okN = judged.filter(s => judge(s) === "ok").length;
     const rate = judged.length ? Math.round(okN / judged.length * 100) : null;
+    const j = last ? judge(last) : null;
 
     // 本组进度
     setTxt("progN", n);
@@ -1271,8 +1339,9 @@ statRing($("statWhip"), null, 0, 100);
     if (cr) cr.classList.toggle("is-idle", !streak);
 
     // 头卡 / 组号 / 基线
-    setTxt("groupNo", "第 " + state.group + " 组 · " + (state.group === 1 ? "基线" : "早引拍"));
-    setTxt("baseSpeed", state.baseline ? "基线均速 " + Math.round(state.baseline.speed) + " km/h" : "基线均速 —");
+    setTxt("groupNo", "第 " + currentGroupNo() + " 组 · " + (baseGroup ? "基线" : p.name));
+    setTxt("baseSpeed", base ? "基线均速 " + Math.round(base.speed) + " km/h" : "基线均速 —");
+    setTxt("projName", p.name);
 
     // 三圆表
     if (last) {
@@ -1290,26 +1359,34 @@ statRing($("statWhip"), null, 0, 100);
     if (vb) { vb.textContent = last ? last.pre + "°" : "—"; vb.classList.toggle("idle", !last); }
     if (vf2) { vf2.textContent = last ? last.post + "°" : "—"; vf2.classList.toggle("idle", !last); }
 
-    // 五个小表
+    // 五个小表：只给当前项目的指标着色，避免多指标抢信号
     const faceEl = $("stFaceVal");
     if (last) {
       if (faceEl) {
         faceEl.textContent = last.face + "°";
-        faceEl.classList.toggle("good", Math.abs(last.face) <= 15);
+        faceEl.classList.remove("good", "bad", "neutral");
+        if (p.id === "face") {
+          if (baseGroup) faceEl.classList.add("neutral");
+          else faceEl.classList.add(j === "ok" ? "good" : j === "bad" ? "bad" : "neutral");
+        }
       }
       setTxt("stFaceLbl", Math.abs(last.face) > 15 ? "拍面角·打开" : "拍面角·关闭");
       statRing($("statFace"), last.face, -30, 30);
     } else {
-      if (faceEl) { faceEl.textContent = "—"; faceEl.classList.remove("good"); }
+      if (faceEl) { faceEl.textContent = "—"; faceEl.classList.remove("good", "bad", "neutral"); }
       setTxt("stFaceLbl", "拍面角");
       statRing($("statFace"), null, -30, 30);
     }
+
     const fwd = $("vFwd");
     if (last) {
-      const j = judge(last);
       if (fwd) {
         fwd.textContent = last.ms + " ms";
-        fwd.className = "long" + (j === "ok" ? " good" : j === "bad" ? " bad" : " neutral");
+        fwd.className = "long";
+        if (p.id === "early") {
+          if (baseGroup) fwd.classList.add("neutral");
+          else fwd.classList.add(j === "ok" ? "good" : j === "bad" ? "bad" : "neutral");
+        }
       }
       statRing($("statFwd"), last.ms / 1000, 0, 0.3);
     } else {
@@ -1332,23 +1409,32 @@ statRing($("statWhip"), null, 0, 100);
     if (last) {
       if (sb) {
         sb.textContent = last.sweet ? "甜区命中" : "打框";
-        sb.className = "hm-badge " + (last.sweet ? "lime" : "warn");
+        sb.className = "hm-badge " + (baseGroup ? "muted" : last.sweet ? "lime" : "warn");
       }
-      const j = judge(last);
       if (fb) {
-        if (j == null) { fb.textContent = "关注项待判定"; fb.className = "hm-badge muted"; }
-        else if (j === "ok") { fb.textContent = "早引拍达标"; fb.className = "hm-badge outline"; }
-        else { fb.textContent = "早引拍偏急"; fb.className = "hm-badge warn"; }
+        if (baseGroup) { fb.textContent = "关注项待判定"; fb.className = "hm-badge muted"; }
+        else if (j === "ok") { fb.textContent = p.okLabel; fb.className = "hm-badge outline"; }
+        else if (j === "bad") { fb.textContent = p.badLabel; fb.className = "hm-badge warn"; }
+        else { fb.textContent = p.nearLabel || "接近目标"; fb.className = "hm-badge muted"; }
       }
       if (cmp) {
-        if (state.target != null) {
-          const d = last.ms - state.target;
-          cmp.innerHTML = d >= 0 ? "超出目标 <b>+" + Math.round(d) + " ms</b>"
-                                 : "距目标 <b>" + Math.round(d) + " ms</b>";
-        } else if (state.baseline) {
-          const d = last.ms - state.baseline.ms;
-          cmp.innerHTML = "对比基线 <b>" + (d >= 0 ? "+" : "") + Math.round(d) + " ms</b>";
-        } else cmp.textContent = "对比基线 —";
+        if (p.id === "early") {
+          const t = currentTarget();
+          if (t) {
+            const d = last.ms - t.value;
+            cmp.innerHTML = d >= 0 ? "超出目标 <b>+" + Math.round(d) + " ms</b>"
+                                   : "距目标 <b>" + Math.round(d) + " ms</b>";
+          } else if (base) {
+            const d = last.ms - base.ms;
+            cmp.innerHTML = "对比基线 <b>" + (d >= 0 ? "+" : "") + Math.round(d) + " ms</b>";
+          } else cmp.textContent = "对比基线 —";
+        } else if (base && p.id === "sweet") {
+          cmp.innerHTML = "基线命中 <b>" + Math.round(base.sweetRate * 100) + "%</b>";
+        } else if (base && p.id === "face") {
+          cmp.innerHTML = "基线中位 <b>" + Math.round(base.faceAbsMedian) + "°</b>";
+        } else {
+          cmp.textContent = "对比基线 —";
+        }
       }
     } else {
       if (sb) { sb.textContent = "甜区待判定"; sb.className = "hm-badge muted"; }
@@ -1361,12 +1447,12 @@ statRing($("statWhip"), null, 0, 100);
     let dotsHtml = "";
     for (let i = 0; i < 5; i++) {
       const s = recent[i - (5 - recent.length)];
-      const j = s ? judge(s) : null;
-      dotsHtml += '<i class="hm-r-dot' + (j === "ok" ? " ok" : j === "bad" ? " bad" : "") + '"></i>';
+      const jj = s ? judge(s) : null;
+      dotsHtml += '<i class="hm-r-dot' + (jj === "ok" ? " ok" : jj === "bad" ? " bad" : "") + '"></i>';
     }
     const dots = $("recentDots");
     if (dots) dots.innerHTML = dotsHtml;
-    setTxt("recentNote", n ? (state.target == null ? "已记录 " + n + " 球"
+    setTxt("recentNote", n ? (baseGroup ? "已记录 " + n + " 球"
       : recent.filter(s => judge(s) === "ok").length + " / " + recent.length + " 达标") : "—");
 
     // HUD
@@ -1388,39 +1474,57 @@ statRing($("statWhip"), null, 0, 100);
     if (idot) idot.style.left = level === "low" ? "18%" : level === "mid" ? "50%" : "82%";
 
     // 本拍紧凑反馈条
-    setTxt("fbVal", last ? last.ms : "—");
-    setTxt("fbGoal", state.target == null ? "目标待基线" : "目标 ≥ " + state.target + " ms");
+    setTxt("fbMain", p.main);
+    setTxt("fbUnit", p.unit);
+    if (!last) setFbVal("—", "base");
+    else if (p.id === "early") setFbVal(last.ms, baseGroup ? "base" : j === "ok" ? "ok" : j === "bad" ? "bad" : "base");
+    else if (p.id === "sweet") setFbVal(last.sweet ? "命中" : "打框", baseGroup ? "base" : last.sweet ? "ok" : "bad");
+    else setFbVal(last.face, baseGroup ? "base" : j === "ok" ? "ok" : j === "bad" ? "bad" : "base");
+
+    let goal = "", goalTitle = "";
+    if (p.id === "early") {
+      const t = currentTarget();
+      goal = t ? "目标 ≥ " + t.value + " ms" : "目标待基线";
+      goalTitle = t ? "演示暂按基线中位 +" + TARGET_DELTA + " ms，正式门限待基线数据确认" : "";
+    } else if (p.id === "sweet") {
+      goal = "目标 命中率 ≥ 80%";
+      goalTitle = "演示暂定 80%，正式目标待基线数据确认";
+    } else {
+      goal = "目标 ≤ 15°";
+      goalTitle = "演示暂用 ±15° 标准，正式门限待基线数据确认";
+    }
+    setTxt("fbGoal", goal);
     const goalEl = $("fbGoal");
-    if (goalEl) goalEl.title = state.target == null ? ""
-      : "演示暂按基线中位 +" + TARGET_DELTA + " ms，正式门限待基线数据确认";
+    if (goalEl) goalEl.title = goalTitle;
+
     const ft = $("fbTag");
     if (ft) {
       if (!last) {
         ft.textContent = "等待第一球"; ft.className = "tr-fb-tag base"; ft.title = "";
+      } else if (baseGroup) {
+        ft.textContent = "建立基线"; ft.className = "tr-fb-tag base";
+        ft.title = "基线组不判定，只采集";
+      } else if (j === "ok") {
+        ft.textContent = p.okTag; ft.className = "tr-fb-tag lime";
+        ft.title = tagTitle(p, j);
+      } else if (j === "bad") {
+        ft.textContent = p.badTag; ft.className = "tr-fb-tag warn";
+        ft.title = tagTitle(p, j);
       } else {
-        const j = judge(last);
-        if (j == null) {
-          ft.textContent = "建立基线"; ft.className = "tr-fb-tag base";
-          ft.title = "基线组不判定，只采集";
-        } else if (j === "ok") {
-          ft.textContent = "达标"; ft.className = "tr-fb-tag lime";
-          ft.title = "达到目标 " + state.target + " ms";
-        } else if (j === "bad") {
-          ft.textContent = "偏急"; ft.className = "tr-fb-tag warn";
-          ft.title = "比基线中位还短，提前量不足";
-        } else {
-          ft.textContent = "接近"; ft.className = "tr-fb-tag base";
-          ft.title = "接近目标，继续加提前量";
-        }
+        ft.textContent = p.nearTag || "接近"; ft.className = "tr-fb-tag base";
+        ft.title = tagTitle(p, j);
       }
     }
 
     // 组内锁定训练项目
-    const lock = $("projLock"), note = $("projNote"), item = $("projItem"), chip = $("projChip");
+    const lock = $("projLock"), note = $("projNote"), chip = $("projChip");
     if (lock) lock.hidden = n === 0;
     if (note) note.hidden = n === 0;
-    if (item) item.classList.toggle("locked", n > 0);
     if (chip) chip.title = n > 0 ? "本组进行中，结束本组后可切换项目" : "切换训练项目";
+    document.querySelectorAll(".tr-proj-item").forEach(it => {
+      it.classList.toggle("on", it.dataset.proj === p.id);
+      it.classList.toggle("locked", n > 0);
+    });
 
     // 「更多」里的本次训练汇总
     const fh = state.shots.filter(s => s.side === "正手").length;
@@ -1430,58 +1534,83 @@ statRing($("statWhip"), null, 0, 100);
     setTxt("rvStreak", bestStreak() || "—");
     setTxt("rvFrame", n ? state.shots.filter(s => !s.sweet).length : "—");
     setTxt("rvSide", n ? fh + " / " + (n - fh) : "—");
-    setTxt("rvComment", rate == null
-      ? (n ? "正在建立早引拍基线，本组不判定。" : "打几球后开始建立基线。")
-      : "早引拍达标率 " + rate + "%，目标 ≥ " + state.target
+    if (rate == null) {
+      setTxt("rvComment", n ? "正在建立" + p.name + "基线，本组不判定。" : "打几球后开始建立基线。");
+    } else if (p.id === "early") {
+      setTxt("rvComment", "早引拍达标率 " + rate + "%，目标 ≥ " + state.targets.early.value
         + " ms（演示暂按基线 +" + TARGET_DELTA + " ms，正式门限待确认）。");
+    } else if (p.id === "sweet") {
+      setTxt("rvComment", "甜区命中率 " + rate + "%，目标 ≥ 80%（演示暂定，正式目标待基线数据确认）。");
+    } else {
+      setTxt("rvComment", "拍面稳定率（|拍面角| ≤ 15°）" + rate + "%，正式门限待基线数据确认。");
+    }
   }
 
   function makeShot(rnd) {
+    const p = currentProject();
+    const t = currentTarget();
     let ms;
-    if (state.target != null) {
-      ms = rnd() < 0.6 ? state.target + Math.round(rnd() * 3) * 10
-                       : state.target - Math.round(rnd() * 5) * 10;
+    if (p.id === "early" && t) {
+      ms = rnd() < 0.6 ? t.value + Math.round(rnd() * 3) * 10
+                       : t.value - Math.round(rnd() * 5) * 10;
     } else {
       ms = 150 + Math.round(rnd() * 4) * 10;
     }
+    const fr = rnd();
+    let face;
+    if (fr < 0.62) face = Math.round(-14 + rnd() * 28);
+    else if (fr < 0.85) face = (rnd() < 0.5 ? 1 : -1) * (16 + Math.round(rnd() * 9));
+    else face = (rnd() < 0.5 ? 1 : -1) * (26 + Math.round(rnd() * 10));
     return {
       ms: Math.max(40, ms),
       speed: 72 + Math.round(rnd() * 22),
-      face: Math.round(-10 + rnd() * 24),
+      face: face,
       pre: Math.round(70 + rnd() * 35),
       post: Math.round(130 + rnd() * 60),
       whip: Math.round(58 + rnd() * 26),
-      sweet: rnd() > 0.14,
+      sweet: rnd() > 0.16,
       side: rnd() > 0.45 ? "正手" : "反手"
     };
   }
 
   function setShot(shot, demo) {
     if (state.paused) return;
-    if (!demo) state.demo = false;   // 真实 BLE 击球接入时调用 setShot(shot) 即可
+    if (!demo) state.demo = false;   // 真实 BLE 击球接入时调用 setShot(shot)
     state.shots.push(shot);
     state.dayBalls += 1;
     refresh();
   }
 
   function endGroup() {
+    const pid = state.project;
+    const p = PROJECTS[pid];
     if (!state.shots.length) { toast("本组还没有有效球"); return; }
-    if (state.group === 1 && !state.baseline) {
-      const med = median(state.shots.map(s => s.ms));
-      state.baseline = {
-        ms: med,
-        speed: avg(state.shots.map(s => s.speed)),
-        n: state.shots.length
-      };
-      state.target = round10(med + TARGET_DELTA);
-      state.group = 2;
-      toast("基线已建立 · 前挥中位 " + Math.round(med) + " ms");
+    if (!state.baselines[pid]) {
+      const base = { speed: avg(state.shots.map(s => s.speed)), n: state.shots.length };
+      let msg;
+      if (pid === "early") {
+        base.ms = median(state.shots.map(s => s.ms));
+        state.targets[pid] = { kind: "min", value: round10(base.ms + TARGET_DELTA) };
+        msg = "基线已建立 · 前挥中位 " + Math.round(base.ms) + " ms";
+      } else if (pid === "sweet") {
+        base.sweetRate = state.shots.filter(s => s.sweet).length / base.n;
+        state.targets[pid] = { kind: "rate", value: 80 };
+        msg = "基线已建立 · 甜区命中 " + Math.round(base.sweetRate * 100) + "%";
+      } else {
+        base.faceAbsMedian = median(state.shots.map(s => Math.abs(s.face)));
+        base.faceRate = state.shots.filter(s => Math.abs(s.face) <= 15).length / base.n;
+        state.targets[pid] = { kind: "angle", value: 15 };
+        msg = "基线已建立 · 拍面角中位 " + Math.round(base.faceAbsMedian) + "°";
+      }
+      state.baselines[pid] = base;
+      state.groups[pid] = 2;
+      toast(msg);
     } else {
       const judged = state.shots.filter(s => judge(s) != null);
       const okN = judged.filter(s => judge(s) === "ok").length;
       const rate = judged.length ? Math.round(okN / judged.length * 100) : 0;
-      toast("第 " + state.group + " 组完成 · 达标率 " + rate + "%");
-      state.group += 1;
+      toast("第 " + currentGroupNo() + " 组完成 · 达标率 " + rate + "%");
+      state.groups[pid] += 1;
     }
     state.shots = [];
     state.paused = false;
@@ -1496,9 +1625,9 @@ statRing($("statWhip"), null, 0, 100);
     toast("今日已结束 · 共 " + total + " 球");
     state.shots = [];
     state.paused = false;
-    state.group = 1;
-    state.baseline = null;
-    state.target = null;
+    state.baselines = {};
+    state.targets = {};
+    state.groups = { early: 1, sweet: 1, face: 1 };
     state.dayBalls = 0;
     const pb = $("pauseBtn");
     if (pb) pb.classList.remove("on");
@@ -1510,8 +1639,8 @@ statRing($("statWhip"), null, 0, 100);
         && !window.confirm("结束本组并返回自由打球？已记录的球会保留。")) return;
     try {
       localStorage.setItem("nexttennis_training_last", JSON.stringify({
-        project: state.project, group: state.group, baseline: state.baseline,
-        target: state.target, shots: state.shots
+        project: state.project, groups: state.groups,
+        baselines: state.baselines, targets: state.targets, shots: state.shots
       }));
     } catch (_) {}
     location.href = "index.html";
@@ -1531,7 +1660,7 @@ statRing($("statWhip"), null, 0, 100);
     toast(state.paused ? "已暂停 · 捡球中" : "继续训练");
   });
 
-  const projChip = $("projChip"), projMenu = $("projMenu"), projItem = $("projItem");
+  const projChip = $("projChip"), projMenu = $("projMenu");
   function openProj(open) {
     if (!projMenu || !projChip) return;
     projMenu.hidden = !open;
@@ -1543,10 +1672,22 @@ statRing($("statWhip"), null, 0, 100);
   });
   if (projMenu) projMenu.addEventListener("click", e => e.stopPropagation());
   document.addEventListener("click", () => openProj(false));
-  if (projItem) projItem.addEventListener("click", () => {
-    if (state.shots.length) { toast("本组进行中，结束本组后可切换"); return; }
-    openProj(false);
-    toast("当前项目：" + state.project);
+  document.querySelectorAll(".tr-proj-item").forEach(item => {
+    item.addEventListener("click", () => {
+      if (state.shots.length) { toast("本组进行中，结束本组后可切换"); return; }
+      const pid = item.dataset.proj;
+      openProj(false);
+      if (!PROJECTS[pid] || pid === state.project) return;
+      state.project = pid;
+      state.paused = false;
+      const pb = $("pauseBtn");
+      if (pb) pb.classList.remove("on");
+      refresh();
+      const np = PROJECTS[pid];
+      toast("已切换到：" + np.name + (state.baselines[pid]
+        ? " · 第 " + state.groups[pid] + " 组"
+        : " · 第 1 组先建基线"));
+    });
   });
 
   const endBtn = $("btnEndGroup");
@@ -1567,11 +1708,18 @@ statRing($("statWhip"), null, 0, 100);
   const endDayBtn = $("btnEndDay");
   if (endDayBtn) endDayBtn.addEventListener("click", endDay);
 
-  const demoShot = $("demoShot"), demoReset = $("demoReset");
+  const demoShot = $("demoShot"), demoFill = $("demoFill"), demoReset = $("demoReset");
   if (demoShot) demoShot.addEventListener("click", () => {
     if (state.paused) { toast("已暂停 · 先继续训练"); return; }
     setShot(makeShot(Math.random), true);
     toast("已模拟一球");
+  });
+  if (demoFill) demoFill.addEventListener("click", () => {
+    const add = Math.max(0, state.groupSize - state.shots.length);
+    for (let i = 0; i < add; i++) state.shots.push(makeShot(Math.random));
+    state.dayBalls += add;
+    refresh();
+    toast(add ? "已填入 " + add + " 球" : "本组已满");
   });
   if (demoReset) demoReset.addEventListener("click", () => {
     state.shots = [];
@@ -1582,7 +1730,7 @@ statRing($("statWhip"), null, 0, 100);
     toast("本组已清空");
   });
 
-  // ---- 演示数据：23 个基线球（固定随机种子，刷新后画面一致） ----
+  // ---- 演示数据：23 个早引拍基线球（固定随机种子，刷新后画面一致） ----
   function mulberry32(a) {
     return function () {
       a |= 0; a = a + 0x6D2B79F5 | 0;
