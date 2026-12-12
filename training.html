@@ -650,7 +650,7 @@
 
 
   /* ===== 训练页增量样式（只新增 .tr-* 与状态类，不改动首页任何类） ===== */
-  .tr-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px;
+  .tr-modes { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; padding: 3px;
               border-radius: 999px; background: rgba(22,32,51,.72);
               border: 1px solid rgba(148,163,184,.16); }
   .tr-mode { min-height: 0; min-width: 0; padding: 7px 0; border: 1px solid transparent;
@@ -668,6 +668,8 @@
                   background: rgba(10,18,32,.98); border: 1px solid rgba(148,163,184,.22);
                   box-shadow: 0 14px 34px rgba(0,0,0,.6); }
   .tr-proj-menu[hidden] { display: none; }
+  .tr-proj-group[hidden] { display: none; }
+  .tr-proj-group-t { padding: 6px 9px 3px; font-size: 9px; letter-spacing: .06em; color: #64748B; }
   .tr-proj-item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
                   width: 100%; min-height: 0; padding: 8px 9px; border: 0; border-radius: 8px;
                   background: transparent; color: #E5E7EB; font-family: inherit;
@@ -756,7 +758,8 @@
   <div class="hm-app">
     <div class="tr-modes" role="group" aria-label="模式切换">
       <button class="tr-mode" id="modeFree" type="button">自由打球</button>
-      <button class="tr-mode on" id="modeTrain" type="button">训练模式</button>
+      <button class="tr-mode on" id="modeTrain" type="button">动作训练</button>
+      <button class="tr-mode" id="modeWall" type="button">打墙训练</button>
     </div>
     <!-- 渐变定义（三圆表共用） -->
     <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -800,14 +803,23 @@
           <span id="projName">早引拍</span><span class="chev">▾</span><span class="lock" id="projLock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg></span>
         </button>
         <div class="tr-proj-menu" id="projMenu" role="listbox" hidden>
-          <button class="tr-proj-item on" data-proj="early" type="button" role="option">早引拍<small>30 球 / 组 · 前挥时长</small></button>
-          <button class="tr-proj-item" data-proj="sweet" type="button" role="option">甜区命中<small>30 球 / 组 · 甜区命中率</small></button>
-          <button class="tr-proj-item" data-proj="face" type="button" role="option">拍面稳定<small>30 球 / 组 · 击球瞬间拍面角</small></button>
+          <div class="tr-proj-group" id="actionProjGroup">
+            <button class="tr-proj-item on" data-proj="early" type="button" role="option">早引拍<small>30 球 / 组 · 前挥时长</small></button>
+            <button class="tr-proj-item" data-proj="sweet" type="button" role="option">甜区命中<small>30 球 / 组 · 甜区命中率</small></button>
+            <button class="tr-proj-item" data-proj="face" type="button" role="option">拍面稳定<small>30 球 / 组 · 击球瞬间拍面角</small></button>
+          </div>
+          <div class="tr-proj-group" id="wallProjGroup" hidden>
+            <div class="tr-proj-group-t">打墙训练 · 100 球 / 组</div>
+            <button class="tr-proj-item" data-wall="fh" type="button" role="option">正手<small>连续对墙 · 强度稳定</small></button>
+            <button class="tr-proj-item" data-wall="bh" type="button" role="option">反手<small>连续对墙 · 强度稳定</small></button>
+            <button class="tr-proj-item" data-wall="alt" type="button" role="option">正反交替<small>连续对墙 · 左右转换</small></button>
+            <button class="tr-proj-item" data-wall="volley" type="button" role="option">截击<small>近墙快节奏 · 短挥拍</small></button>
+          </div>
           <div class="tr-proj-note" id="projNote">本组进行中，结束本组后可切换</div>
         </div>
       </div>
-      <span class="hm-setup-chip locked"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3.5" y="10" width="17" height="9" rx="2.5"/><circle cx="12" cy="5.8" r="2.6"/><path d="M8 15.5h8"/></svg></span>发球机 · 30 球<span class="lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg></span></span>
-      <span class="hm-setup-chip locked"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.4"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/></svg></span>甜区稳定<span class="lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg></span></span>
+      <span class="hm-setup-chip locked" id="machineChip"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3.5" y="10" width="17" height="9" rx="2.5"/><circle cx="12" cy="5.8" r="2.6"/><path d="M8 15.5h8"/></svg></span>发球机 · 30 球<span class="lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg></span></span>
+      <span class="hm-setup-chip locked" id="sweetChipSetup"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.4"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/></svg></span>甜区稳定<span class="lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg></span></span>
       <button id="pauseBtn" class="hm-pause" type="button" title="捡球/暂停">
         <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>
       </button>
@@ -826,7 +838,7 @@
     <div class="hm-progress">
       <div class="hm-prog-top"><span class="hm-big-num" id="progN">0</span><span class="hm-den">/ <span id="progDen">30</span> 有效球</span><span class="hm-state" id="progTag">待开始</span></div>
       <div class="hm-bar"><i id="progBar"></i></div>
-      <div class="hm-prog-sub"><span>达标 <b id="progOK">0</b></span><span>达成率 <b id="progRate">—</b></span><span>剩 <b id="progLeft">30</b> 球</span></div>
+      <div class="hm-prog-sub"><span><span id="progOKLbl">达标</span> <b id="progOK">0</b></span><span><span id="progRateLbl">达成率</span> <b id="progRate">—</b></span><span>剩 <b id="progLeft">30</b> 球</span></div>
     </div>
 
     <!-- 连击 -->
@@ -840,7 +852,7 @@
     <div class="hm-speed-row">
       <div class="hm-mini left is-idle" id="miniBack">
         <svg viewBox="0 0 120 120" aria-hidden="true"></svg>
-        <div class="hm-mini-val"><span class="lbl">引拍</span><b id="vBack" class="idle">—</b></div>
+        <div class="hm-mini-val"><span class="lbl" id="miniBackLbl">引拍</span><b id="vBack" class="idle">—</b></div>
       </div>
       <div class="hm-gauge is-idle" id="speedGauge">
         <svg viewBox="0 0 120 120" aria-hidden="true"></svg>
@@ -848,9 +860,9 @@
       </div>
       <div class="hm-mini right is-idle" id="miniRight">
         <svg viewBox="0 0 120 120" aria-hidden="true"></svg>
-        <div class="hm-mini-val"><span class="lbl">随挥</span><b id="vFollow" class="idle">—</b></div>
+        <div class="hm-mini-val"><span class="lbl" id="miniRightLbl">随挥</span><b id="vFollow" class="idle">—</b></div>
       </div>
-      <div class="hm-warn">
+      <div class="hm-warn" id="warnBlock">
         <span class="hm-warn-label">本组告警</span>
         <div class="hm-warn-row">
           <span class="hm-warn-ico idle" id="warnFrame" title="打框"><svg viewBox="0 0 24 24"><use href="#warn-frame"/></svg></span>
@@ -868,19 +880,19 @@
       </div>
       <div class="hm-stat">
         <div class="hm-ring" id="statFwd"><svg viewBox="0 0 64 64" aria-hidden="true"></svg><b id="vFwd" class="idle long">—</b></div>
-        <span>前挥时长</span>
+        <span id="stFwdLbl">前挥时长</span>
       </div>
       <div class="hm-stat">
-        <div class="hm-ring" id="statPos"><svg viewBox="0 0 64 64" aria-hidden="true"></svg><b>—</b></div>
-        <span>击球点位置</span>
+        <div class="hm-ring" id="statPos"><svg viewBox="0 0 64 64" aria-hidden="true"></svg><b id="stPosVal">—</b></div>
+        <span id="stPosLbl">击球点位置</span>
       </div>
       <div class="hm-stat">
-        <div class="hm-ring" id="statDist"><svg viewBox="0 0 64 64" aria-hidden="true"></svg><b>—</b></div>
-        <span>击球点距离</span>
+        <div class="hm-ring" id="statDist"><svg viewBox="0 0 64 64" aria-hidden="true"></svg><b id="stDistVal">—</b></div>
+        <span id="stDistLbl">击球点距离</span>
       </div>
       <div class="hm-stat">
         <div class="hm-ring" id="statWhip"><svg viewBox="0 0 64 64" aria-hidden="true"></svg><b id="stWhipVal">—</b></div>
-        <span>甩鞭评分</span>
+        <span id="stWhipLbl">甩鞭评分</span>
       </div>
     </div>
 
@@ -900,11 +912,11 @@
     <div class="hm-hud">
       <div><small>有效</small><b id="hudBalls">—</b></div>
       <div><small>均速</small><b id="hudAvg">—</b></div>
-      <div><small>甜区</small><b id="vSweet">—</b></div>
+      <div><small id="hudSweetLbl">甜区</small><b id="vSweet">—</b></div>
     </div>
 
     <!-- 运动损伤预警 -->
-    <div class="hm-injury">
+    <div class="hm-injury" id="injuryBar">
       <div class="hm-injury-head"><span>运动损伤预警</span><span class="hm-injury-status low" id="injuryStatus">低风险</span></div>
       <div class="hm-injury-bar"><i class="green"></i><i class="yellow"></i><i class="red"></i><span id="injuryDot"></span></div>
       <div class="hm-injury-legend"><span>低</span><span>中</span><span>高</span></div>
@@ -986,11 +998,11 @@
     </div>
     <div class="statrow">
       <div class="stat"><div class="label">正手 / 反手</div><div class="val" id="rvSide">—</div></div>
-      <div class="stat"><div class="label">动作到位</div><div class="val" id="rvRate">—</div></div>
+      <div class="stat"><div class="label" id="rvRateLbl">动作到位</div><div class="val" id="rvRate">—</div></div>
     </div>
     <div class="statrow">
       <div class="stat"><div class="label">最长连击</div><div class="val" id="rvStreak">—</div></div>
-      <div class="stat"><div class="label">打框提醒</div><div class="val" id="rvFrame">—</div></div>
+      <div class="stat"><div class="label" id="rvFrameLbl">打框提醒</div><div class="val" id="rvFrame">—</div></div>
     </div>
     <div class="tip" id="rvComment">—</div>
     <div class="tip" id="rvCompare" style="color:var(--muted)">—</div>
@@ -1220,11 +1232,20 @@ statRing($("statWhip"), null, 0, 100);
   };
 
   const state = {
+    mode: "action", wallVariant: "fh", wallStreak: 0, wallLongest: 0, wallLastAt: 0, wallLast: null,
     project: "early", groupSize: 30, shots: [], paused: false, dayBalls: 0, demo: true,
-    baselines: {}, targets: {}, groups: { early: 1, sweet: 1, face: 1 }
+    baselines: {}, targets: {}, groups: { early: 1, sweet: 1, face: 1, wall: 1 }
   };
   // 早引拍：正式门限等基线数据定档；演示暂用「基线中位 +20ms」
   const TARGET_DELTA = 20;
+  // 打墙：固定 100 球一组；连续数按 3 秒间隔统计；目标为演示暂定
+  const WALL = { size: 100, streak: 10, avg: 60, gapMs: 3000 };
+  const WALL_VARIANTS = {
+    fh: { id: "fh", name: "正手" },
+    bh: { id: "bh", name: "反手" },
+    alt: { id: "alt", name: "正反交替" },
+    volley: { id: "volley", name: "截击" }
+  };
 
   const setTxt = (id, t) => { const el = $(id); if (el) el.textContent = t; };
   const round10 = v => Math.round(v / 10) * 10;
@@ -1299,6 +1320,307 @@ statRing($("statWhip"), null, 0, 100);
   }
 
   function refresh() {
+    if (state.mode === "wall") { refreshWall(); return; }
+    refreshAction();
+  }
+
+  function applyModeChrome(mode) {
+    const wall = mode === "wall";
+    const mt = $("modeTrain"), mw = $("modeWall");
+    if (mt) mt.classList.toggle("on", !wall);
+    if (mw) mw.classList.toggle("on", wall);
+    const ag = $("actionProjGroup"), wg = $("wallProjGroup");
+    if (ag) ag.hidden = wall;
+    if (wg) wg.hidden = !wall;
+    const ib = $("injuryBar");
+    if (ib) ib.hidden = wall;
+    const wb = $("warnBlock");
+    if (wb) wb.hidden = wall;
+    const m1 = $("machineChip"), m2 = $("sweetChipSetup");
+    if (m1) m1.hidden = wall;
+    if (m2) m2.hidden = wall;
+    setTxt("progOKLbl", wall ? "最长连续" : "达标");
+    setTxt("progRateLbl", wall ? "均速" : "达成率");
+    setTxt("hudSweetLbl", wall ? "最长" : "甜区");
+    setTxt("rvRateLbl", wall ? "均速" : "动作到位");
+    setTxt("rvFrameLbl", wall ? "速度波动" : "打框提醒");
+    setTxt("miniBackLbl", wall ? "连续" : "引拍");
+    setTxt("miniRightLbl", wall ? "均速" : "随挥");
+    setTxt("stFaceLbl", wall ? "连续" : "拍面角");
+    setTxt("stFwdLbl", wall ? "本组总球" : "前挥时长");
+    setTxt("stPosLbl", wall ? "均速" : "击球点位置");
+    setTxt("stDistLbl", wall ? "速度波动" : "击球点距离");
+    setTxt("stWhipLbl", wall ? "最快球速" : "甩鞭评分");
+    const note = $("projNote");
+    if (note) note.textContent = wall ? "切换打墙项目会结算当前组并保留记录" : "本组进行中，结束本组后可切换";
+    const lock = $("projLock");
+    if (lock) lock.hidden = wall || state.shots.length === 0;
+  }
+
+  function addWallShot(shot, silent) {
+    const now = Date.now();
+    if (state.wallLastAt && now - state.wallLastAt > WALL.gapMs) state.wallStreak = 0;
+    state.wallStreak += 1;
+    if (state.wallStreak > state.wallLongest) state.wallLongest = state.wallStreak;
+    state.wallLastAt = now;
+    shot.t = now;
+    state.shots.push(shot);
+    state.dayBalls += 1;
+    if (!silent) {
+      if (state.shots.length >= WALL.size) {
+        toast("本组 " + WALL.size + " 球完成 · 最长连续 " + state.wallLongest + " 拍");
+      }
+      refresh();
+    }
+  }
+
+  function finishWallGroup(showToast) {
+    const n = state.shots.length;
+    if (!n) return;
+    const speeds = state.shots.map(s => s.speed);
+    const mx = Math.max.apply(null, speeds), mn = Math.min.apply(null, speeds);
+    const summary = {
+      balls: n, longest: state.wallLongest, avg: Math.round(avg(speeds)),
+      max: mx, range: mx - mn, variant: state.wallVariant
+    };
+    state.wallLast = summary;
+    state.groups.wall = (state.groups.wall || 1) + 1;
+    state.shots = [];
+    state.wallStreak = 0;
+    state.wallLongest = 0;
+    state.wallLastAt = 0;
+    state.paused = false;
+    const pb = $("pauseBtn");
+    if (pb) pb.classList.remove("on");
+    if (showToast) toast("本组完成 · 最长连续 " + summary.longest + " 拍 · 均速 " + summary.avg + " km/h");
+    refresh();
+  }
+
+  function makeWallShot(rnd) {
+    const vid = state.wallVariant;
+    const base = vid === "volley" ? 46 : 56;
+    const side = vid === "fh" ? "正手" : vid === "bh" ? "反手" : (rnd() > 0.5 ? "正手" : "反手");
+    return {
+      ms: 90 + Math.round(rnd() * 60),
+      speed: Math.round(base + rnd() * 30),
+      face: Math.round(-18 + rnd() * 36),
+      pre: Math.round(55 + rnd() * 35),
+      post: Math.round(110 + rnd() * 50),
+      whip: Math.round(50 + rnd() * 30),
+      sweet: true,
+      side: side
+    };
+  }
+
+  function refreshWall() {
+    const p = WALL_VARIANTS[state.wallVariant] || WALL_VARIANTS.fh;
+    const n = state.shots.length;
+    const last = n ? state.shots[n - 1] : null;
+    const speeds = state.shots.map(s => s.speed);
+    const a = n ? avg(speeds) : 0;
+    const mx = n ? Math.max.apply(null, speeds) : 0;
+    const mn = n ? Math.min.apply(null, speeds) : 0;
+    const range = n ? mx - mn : 0;
+    const streak = state.wallStreak;
+    const longest = state.wallLongest;
+
+    // 本组进度
+    setTxt("progN", n);
+    setTxt("progDen", WALL.size);
+    setTxt("progLeft", Math.max(0, WALL.size - n));
+    const bar = $("progBar");
+    if (bar) bar.style.width = Math.min(100, n / WALL.size * 100).toFixed(1) + "%";
+    const tag = $("progTag");
+    if (tag) {
+      let t = "待开始", c = "hm-state base";
+      if (state.paused) t = "已暂停";
+      else if (n >= WALL.size) { t = "本组完成"; c = "hm-state live"; }
+      else if (n) { t = "打墙中"; c = "hm-state live"; }
+      tag.textContent = t;
+      tag.className = c;
+    }
+    setTxt("progOK", longest || "—");
+    setTxt("progRate", n ? Math.round(a) : "—");
+
+    // 连续
+    setTxt("comboNum", streak || "—");
+    setTxt("comboHint", state.paused ? "已暂停"
+      : n ? "最长 " + longest + " 拍 · 目标 " + WALL.streak + " 拍"
+      : "等待第一拍");
+    const cr = $("comboRow");
+    if (cr) cr.classList.toggle("is-idle", !streak);
+
+    // 头卡 / 组号
+    setTxt("groupNo", "第 " + (state.groups.wall || 1) + " 组 · 打墙 · " + p.name);
+    setTxt("baseSpeed", n ? "均速 " + Math.round(a) + " · 目标 " + WALL.avg + " km/h" : "均速 — · 目标 " + WALL.avg + " km/h");
+    setTxt("projName", "打墙 · " + p.name);
+
+    // 三圆表：主表速度，左连续，右均速
+    if (last) {
+      setGauge(last.speed);
+      warmGauge($("miniBack"), streak, WALL.streak, true);
+      warmGauge($("miniRight"), a, WALL.avg, true);
+      setTxt("gaugeSub", "本组均速 " + Math.round(a));
+    } else {
+      setGauge(null);
+      warmGauge($("miniBack"), null, WALL.streak, true);
+      warmGauge($("miniRight"), null, WALL.avg, true);
+      setTxt("gaugeSub", "本组均速 —");
+    }
+    const vb = $("vBack"), vf2 = $("vFollow");
+    if (vb) { vb.textContent = streak || "—"; vb.classList.toggle("idle", !streak); }
+    if (vf2) { vf2.textContent = n ? Math.round(a) : "—"; vf2.classList.toggle("idle", !n); }
+
+    // 五小表：连续 / 本组总球 / 均速 / 速度波动 / 最快
+    const sfv = $("stFaceVal");
+    if (sfv) {
+      sfv.textContent = streak || "—";
+      sfv.classList.remove("good", "bad", "neutral");
+      if (streak >= WALL.streak) sfv.classList.add("good");
+    }
+    statRing($("statFace"), streak, 0, WALL.streak);
+
+    const fwd = $("vFwd");
+    if (fwd) {
+      fwd.textContent = n || "—";
+      fwd.className = "long" + (n >= WALL.size ? " good" : "");
+    }
+    statRing($("statFwd"), n, 0, WALL.size);
+
+    const pv = $("stPosVal");
+    if (pv) {
+      pv.textContent = n ? Math.round(a) : "—";
+      pv.className = n && a >= WALL.avg ? "good" : "";
+    }
+    statRing($("statPos"), a, 0, 80);
+
+    const dv = $("stDistVal");
+    if (dv) {
+      dv.textContent = n ? range : "—";
+      dv.className = n && range <= 10 ? "good" : n && range > 20 ? "bad" : "";
+    }
+    statRing($("statDist"), range, 0, 20);
+
+    setTxt("stWhipVal", n ? mx : "—");
+    statRing($("statWhip"), mx, 0, 100);
+
+    // 本拍结果：不做动作判定，只看强度
+    setTxt("p1StrokeSpin", state.wallVariant === "alt" && last ? last.side : p.name);
+    const sb = $("sweetBadge"), fb = $("focusBadge"), cmp = $("cmpTip");
+    if (last) {
+      if (sb) { sb.textContent = "有效击球"; sb.className = "hm-badge lime"; }
+      const dev = last.speed - a;
+      if (fb) {
+        if (n < 3) { fb.textContent = "记录中"; fb.className = "hm-badge muted"; }
+        else if (Math.abs(dev) <= 5) { fb.textContent = "强度稳定"; fb.className = "hm-badge outline"; }
+        else if (dev < -5) { fb.textContent = "偏慢"; fb.className = "hm-badge warn"; }
+        else { fb.textContent = "偏快"; fb.className = "hm-badge muted"; }
+      }
+      if (cmp) {
+        const d = Math.round(dev);
+        cmp.innerHTML = "比均速 <b>" + (d >= 0 ? "+" : "") + d + " km/h</b>";
+      }
+    } else {
+      if (sb) { sb.textContent = "等待击球"; sb.className = "hm-badge muted"; }
+      if (fb) { fb.textContent = "记录中"; fb.className = "hm-badge muted"; }
+      if (cmp) cmp.textContent = "本组均速 —";
+    }
+
+    // 最近 5 拍：按与均速偏差看强度稳定
+    const recent = state.shots.slice(-5);
+    let dotsHtml = "", stable = 0;
+    for (let i = 0; i < 5; i++) {
+      const s = recent[i - (5 - recent.length)];
+      let cls = "";
+      if (s) {
+        const d = s.speed - a;
+        if (Math.abs(d) <= 5) { cls = " ok"; stable++; }
+        else if (d < -5) cls = " bad";
+      }
+      dotsHtml += '<i class="hm-r-dot' + cls + '"></i>';
+    }
+    const dots = $("recentDots");
+    if (dots) dots.innerHTML = dotsHtml;
+    setTxt("recentNote", n ? stable + " / " + recent.length + " 稳定" : "—");
+
+    // HUD
+    setTxt("hudBalls", n || 0);
+    setTxt("hudAvg", n ? Math.round(a) : "—");
+    setTxt("vSweet", longest || "—");
+
+    // 本拍紧凑反馈
+    setTxt("fbMain", "连续");
+    setTxt("fbUnit", "拍");
+    if (!last) setFbVal("—", "base");
+    else setFbVal(streak, streak >= WALL.streak ? "ok" : "base");
+    setTxt("fbGoal", "目标 ≥ " + WALL.streak + " 拍");
+    const goalEl = $("fbGoal");
+    if (goalEl) goalEl.title = "打墙目标为演示暂定值，待实测校准";
+    const ft = $("fbTag");
+    if (ft) {
+      if (!last) { ft.textContent = "等待第一拍"; ft.className = "tr-fb-tag base"; ft.title = ""; }
+      else {
+        ft.textContent = "球速 " + last.speed + " km/h";
+        ft.className = "tr-fb-tag base";
+        ft.title = "本拍球速；当前连续 " + streak + " 拍";
+      }
+    }
+
+    // 项目菜单
+    const lock = $("projLock"), note = $("projNote"), chip = $("projChip");
+    if (lock) lock.hidden = true;
+    if (note) note.hidden = false;
+    if (chip) chip.title = "切换打墙项目会结算当前组";
+    document.querySelectorAll("#wallProjGroup .tr-proj-item").forEach(it => {
+      it.classList.toggle("on", it.dataset.wall === state.wallVariant);
+      it.classList.remove("locked");
+    });
+
+    // 更多
+    const fh = state.shots.filter(s => s.side === "正手").length;
+    setTxt("rvBalls", n || "—");
+    setTxt("rvMaxSpeed", n ? mx : "—");
+    setTxt("rvRate", n ? Math.round(a) : "—");
+    setTxt("rvStreak", longest || "—");
+    setTxt("rvFrame", n ? range : "—");
+    setTxt("rvSide", n ? fh + " / " + (n - fh) : "—");
+    if (n) {
+      setTxt("rvComment", "打墙 · " + p.name + "：本组 " + n + "/" + WALL.size + " 球，最长连续 "
+        + longest + " 拍（目标 " + WALL.streak + "），均速 " + Math.round(a) + " km/h（目标 " + WALL.avg + "）。");
+    } else if (state.wallLast) {
+      const L = state.wallLast;
+      setTxt("rvComment", "上一组： " + L.balls + " 球 · 最长连续 " + L.longest + " 拍 · 均速 " + L.avg + " km/h。");
+    } else {
+      setTxt("rvComment", "打墙 · " + p.name + "：打满 " + WALL.size + " 球为一组；两拍间隔超过 3 秒只重置连续数，不结束本组。");
+    }
+    setTxt("rvCompare", "打墙目标为演示暂定值，待实测校准");
+  }
+
+  function switchMode(mode) {
+    if (state.mode === mode) {
+      toast(mode === "wall" ? "当前已在打墙训练" : "当前已在动作训练");
+      return;
+    }
+    if (state.shots.length) {
+      const ok = window.confirm(mode === "wall"
+        ? "切换到打墙训练会结束当前组并保留记录，继续？"
+        : "切换到动作训练会结束当前打墙组并保留记录，继续？");
+      if (!ok) return;
+      if (state.mode === "wall") finishWallGroup(false);
+      else endGroup();
+    }
+    state.mode = mode;
+    state.paused = false;
+    const pb = $("pauseBtn");
+    if (pb) pb.classList.remove("on");
+    openProj(false);
+    applyModeChrome(mode);
+    refresh();
+    toast(mode === "wall" ? "打墙训练 · " + WALL_VARIANTS[state.wallVariant].name
+                          : "动作训练 · " + PROJECTS[state.project].name);
+  }
+
+  function refreshAction() {
     const p = currentProject();
     const base = currentBaseline();
     const baseGroup = !base;
@@ -1402,6 +1724,10 @@ statRing($("statWhip"), null, 0, 100);
       setTxt("stWhipVal", "—");
       statRing($("statWhip"), null, 0, 100);
     }
+    const posVal = $("stPosVal");
+    if (posVal) { posVal.textContent = "—"; posVal.className = ""; }
+    const distVal = $("stDistVal");
+    if (distVal) { distVal.textContent = "—"; distVal.className = ""; }
 
     // 本拍结果
     setTxt("p1StrokeSpin", last ? last.side : "—");
@@ -1521,7 +1847,7 @@ statRing($("statWhip"), null, 0, 100);
     if (lock) lock.hidden = n === 0;
     if (note) note.hidden = n === 0;
     if (chip) chip.title = n > 0 ? "本组进行中，结束本组后可切换项目" : "切换训练项目";
-    document.querySelectorAll(".tr-proj-item").forEach(it => {
+    document.querySelectorAll("#actionProjGroup .tr-proj-item").forEach(it => {
       it.classList.toggle("on", it.dataset.proj === p.id);
       it.classList.toggle("locked", n > 0);
     });
@@ -1544,6 +1870,7 @@ statRing($("statWhip"), null, 0, 100);
     } else {
       setTxt("rvComment", "拍面稳定率（|拍面角| ≤ 15°）" + rate + "%，正式门限待基线数据确认。");
     }
+    setTxt("rvCompare", "—");
   }
 
   function makeShot(rnd) {
@@ -1576,12 +1903,22 @@ statRing($("statWhip"), null, 0, 100);
   function setShot(shot, demo) {
     if (state.paused) return;
     if (!demo) state.demo = false;   // 真实 BLE 击球接入时调用 setShot(shot)
+    if (state.mode === "wall") {
+      if (state.shots.length >= WALL.size) { toast("本组已满 100 球，长按结束本组"); return; }
+      addWallShot(shot);
+      return;
+    }
     state.shots.push(shot);
     state.dayBalls += 1;
     refresh();
   }
 
   function endGroup() {
+    if (state.mode === "wall") {
+      if (!state.shots.length) { toast("本组还没有有效球"); return; }
+      finishWallGroup(true);
+      return;
+    }
     const pid = state.project;
     const p = PROJECTS[pid];
     if (!state.shots.length) { toast("本组还没有有效球"); return; }
@@ -1627,7 +1964,11 @@ statRing($("statWhip"), null, 0, 100);
     state.paused = false;
     state.baselines = {};
     state.targets = {};
-    state.groups = { early: 1, sweet: 1, face: 1 };
+    state.groups = { early: 1, sweet: 1, face: 1, wall: 1 };
+    state.wallStreak = 0;
+    state.wallLongest = 0;
+    state.wallLastAt = 0;
+    state.wallLast = null;
     state.dayBalls = 0;
     const pb = $("pauseBtn");
     if (pb) pb.classList.remove("on");
@@ -1639,6 +1980,7 @@ statRing($("statWhip"), null, 0, 100);
         && !window.confirm("结束本组并返回自由打球？已记录的球会保留。")) return;
     try {
       localStorage.setItem("nexttennis_training_last", JSON.stringify({
+        mode: state.mode, wallVariant: state.wallVariant,
         project: state.project, groups: state.groups,
         baselines: state.baselines, targets: state.targets, shots: state.shots
       }));
@@ -1647,10 +1989,11 @@ statRing($("statWhip"), null, 0, 100);
   }
 
   // ---- 交互 ----
-  const modeFree = $("modeFree"), navHome = $("navHome"), modeTrain = $("modeTrain");
+  const modeFree = $("modeFree"), navHome = $("navHome"), modeTrain = $("modeTrain"), modeWall = $("modeWall");
   if (modeFree) modeFree.addEventListener("click", leaveTraining);
   if (navHome) navHome.addEventListener("click", leaveTraining);
-  if (modeTrain) modeTrain.addEventListener("click", () => toast("当前已在训练模式"));
+  if (modeTrain) modeTrain.addEventListener("click", () => switchMode("action"));
+  if (modeWall) modeWall.addEventListener("click", () => switchMode("wall"));
 
   const pauseBtn = $("pauseBtn");
   if (pauseBtn) pauseBtn.addEventListener("click", () => {
@@ -1672,8 +2015,9 @@ statRing($("statWhip"), null, 0, 100);
   });
   if (projMenu) projMenu.addEventListener("click", e => e.stopPropagation());
   document.addEventListener("click", () => openProj(false));
-  document.querySelectorAll(".tr-proj-item").forEach(item => {
+  document.querySelectorAll("#actionProjGroup .tr-proj-item").forEach(item => {
     item.addEventListener("click", () => {
+      if (state.mode !== "action") return;
       if (state.shots.length) { toast("本组进行中，结束本组后可切换"); return; }
       const pid = item.dataset.proj;
       openProj(false);
@@ -1687,6 +2031,22 @@ statRing($("statWhip"), null, 0, 100);
       toast("已切换到：" + np.name + (state.baselines[pid]
         ? " · 第 " + state.groups[pid] + " 组"
         : " · 第 1 组先建基线"));
+    });
+  });
+
+  document.querySelectorAll("#wallProjGroup .tr-proj-item").forEach(item => {
+    item.addEventListener("click", () => {
+      if (state.mode !== "wall") return;
+      const vid = item.dataset.wall;
+      openProj(false);
+      if (!WALL_VARIANTS[vid] || vid === state.wallVariant) return;
+      if (state.shots.length) {
+        if (!window.confirm("切换将结束当前打墙组并保留记录，继续？")) return;
+        finishWallGroup(true);
+      }
+      state.wallVariant = vid;
+      refresh();
+      toast("已切换到：打墙 · " + WALL_VARIANTS[vid].name);
     });
   });
 
@@ -1711,10 +2071,27 @@ statRing($("statWhip"), null, 0, 100);
   const demoShot = $("demoShot"), demoFill = $("demoFill"), demoReset = $("demoReset");
   if (demoShot) demoShot.addEventListener("click", () => {
     if (state.paused) { toast("已暂停 · 先继续训练"); return; }
-    setShot(makeShot(Math.random), true);
+    if (state.mode === "wall") {
+      if (state.shots.length >= WALL.size) { toast("本组已满 100 球，长按结束本组"); return; }
+      state.wallLastAt = Date.now() - (Math.random() < 0.15 ? 3600 : 1300 + Math.random() * 700);
+      setShot(makeWallShot(Math.random), true);
+    } else {
+      setShot(makeShot(Math.random), true);
+    }
     toast("已模拟一球");
   });
   if (demoFill) demoFill.addEventListener("click", () => {
+    if (state.mode === "wall") {
+      let add = 0;
+      while (state.shots.length < WALL.size) {
+        state.wallLastAt = Date.now() - (Math.random() < 0.12 ? 3600 : 1200 + Math.random() * 800);
+        addWallShot(makeWallShot(Math.random), true);
+        add++;
+      }
+      refresh();
+      toast(add ? "已填入 " + add + " 球" : "本组已满");
+      return;
+    }
     const add = Math.max(0, state.groupSize - state.shots.length);
     for (let i = 0; i < add; i++) state.shots.push(makeShot(Math.random));
     state.dayBalls += add;
@@ -1724,6 +2101,11 @@ statRing($("statWhip"), null, 0, 100);
   if (demoReset) demoReset.addEventListener("click", () => {
     state.shots = [];
     state.paused = false;
+    if (state.mode === "wall") {
+      state.wallStreak = 0;
+      state.wallLongest = 0;
+      state.wallLastAt = 0;
+    }
     const pb = $("pauseBtn");
     if (pb) pb.classList.remove("on");
     refresh();
@@ -1742,6 +2124,7 @@ statRing($("statWhip"), null, 0, 100);
   const seedRnd = mulberry32(20261211);
   for (let i = 0; i < 23; i++) state.shots.push(makeShot(seedRnd));
   state.dayBalls = state.shots.length;
+  applyModeChrome("action");
   refresh();
   window.setTimeout(() => toast("演示数据 · 展开底部「更多」可模拟击球"), 600);
 })();
