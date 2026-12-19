@@ -1246,6 +1246,9 @@ statRing($("statWhip"), null, 0, 100);
     alt: { id: "alt", name: "正反交替" },
     volley: { id: "volley", name: "截击" }
   };
+  // 由 index.html 的 iframe 打开时：不灌演示数据，击球由父页面 postMessage 推入
+  const EMBED = /(\?|&)embed=1\b/.test(location.search) || window.parent !== window;
+  state.demo = !EMBED;
 
   const setTxt = (id, t) => { const el = $(id); if (el) el.textContent = t; };
   const round10 = v => Math.round(v / 10) * 10;
@@ -1377,11 +1380,13 @@ statRing($("statWhip"), null, 0, 100);
   function finishWallGroup(showToast) {
     const n = state.shots.length;
     if (!n) return;
-    const speeds = state.shots.map(s => s.speed);
-    const mx = Math.max.apply(null, speeds), mn = Math.min.apply(null, speeds);
+    const speeds = state.shots.map(s => s.speed).filter(v => Number.isFinite(v));
+    const mx = speeds.length ? Math.max.apply(null, speeds) : null;
+    const mn = speeds.length ? Math.min.apply(null, speeds) : null;
     const summary = {
-      balls: n, longest: state.wallLongest, avg: Math.round(avg(speeds)),
-      max: mx, range: mx - mn, variant: state.wallVariant
+      balls: n, longest: state.wallLongest,
+      avg: speeds.length ? Math.round(avg(speeds)) : null,
+      max: mx, range: speeds.length ? mx - mn : null, variant: state.wallVariant
     };
     state.wallLast = summary;
     state.groups.wall = (state.groups.wall || 1) + 1;
@@ -1392,7 +1397,8 @@ statRing($("statWhip"), null, 0, 100);
     state.paused = false;
     const pb = $("pauseBtn");
     if (pb) pb.classList.remove("on");
-    if (showToast) toast("本组完成 · 最长连续 " + summary.longest + " 拍 · 均速 " + summary.avg + " km/h");
+    if (showToast) toast("本组完成 · 最长连续 " + summary.longest + " 拍 · 均速 "
+      + (summary.avg != null ? summary.avg : "—") + " km/h");
     refresh();
   }
 
@@ -1416,11 +1422,11 @@ statRing($("statWhip"), null, 0, 100);
     const p = WALL_VARIANTS[state.wallVariant] || WALL_VARIANTS.fh;
     const n = state.shots.length;
     const last = n ? state.shots[n - 1] : null;
-    const speeds = state.shots.map(s => s.speed);
-    const a = n ? avg(speeds) : 0;
-    const mx = n ? Math.max.apply(null, speeds) : 0;
-    const mn = n ? Math.min.apply(null, speeds) : 0;
-    const range = n ? mx - mn : 0;
+    const speeds = state.shots.map(s => s.speed).filter(v => Number.isFinite(v));
+    const a = speeds.length ? avg(speeds) : 0;
+    const mx = speeds.length ? Math.max.apply(null, speeds) : 0;
+    const mn = speeds.length ? Math.min.apply(null, speeds) : 0;
+    const range = speeds.length ? mx - mn : 0;
     const streak = state.wallStreak;
     const longest = state.wallLongest;
 
@@ -1440,7 +1446,7 @@ statRing($("statWhip"), null, 0, 100);
       tag.className = c;
     }
     setTxt("progOK", longest || "—");
-    setTxt("progRate", n ? Math.round(a) : "—");
+    setTxt("progRate", speeds.length ? Math.round(a) : "—");
 
     // 连续
     setTxt("comboNum", streak || "—");
@@ -1457,10 +1463,10 @@ statRing($("statWhip"), null, 0, 100);
 
     // 三圆表：主表速度，左连续，右均速
     if (last) {
-      setGauge(last.speed);
+      setGauge(Number.isFinite(last.speed) ? last.speed : null);
       warmGauge($("miniBack"), streak, WALL.streak, true);
       warmGauge($("miniRight"), a, WALL.avg, true);
-      setTxt("gaugeSub", "本组均速 " + Math.round(a));
+      setTxt("gaugeSub", speeds.length ? "本组均速 " + Math.round(a) : "本组均速 —");
     } else {
       setGauge(null);
       warmGauge($("miniBack"), null, WALL.streak, true);
@@ -1469,7 +1475,7 @@ statRing($("statWhip"), null, 0, 100);
     }
     const vb = $("vBack"), vf2 = $("vFollow");
     if (vb) { vb.textContent = streak || "—"; vb.classList.toggle("idle", !streak); }
-    if (vf2) { vf2.textContent = n ? Math.round(a) : "—"; vf2.classList.toggle("idle", !n); }
+    if (vf2) { vf2.textContent = speeds.length ? Math.round(a) : "—"; vf2.classList.toggle("idle", !speeds.length); }
 
     // 五小表：连续 / 本组总球 / 均速 / 速度波动 / 最快
     const sfv = $("stFaceVal");
@@ -1489,17 +1495,17 @@ statRing($("statWhip"), null, 0, 100);
 
     const pv = $("stPosVal");
     if (pv) {
-      pv.textContent = n ? Math.round(a) : "—";
-      pv.className = n && a >= WALL.avg ? "good" : "";
+      pv.textContent = speeds.length ? Math.round(a) : "—";
+      pv.className = speeds.length && a >= WALL.avg ? "good" : "";
     }
-    statRing($("statPos"), a, 0, 80);
+    statRing($("statPos"), speeds.length ? a : null, 0, 80);
 
     const dv = $("stDistVal");
     if (dv) {
-      dv.textContent = n ? range : "—";
-      dv.className = n && range <= 10 ? "good" : n && range > 20 ? "bad" : "";
+      dv.textContent = speeds.length ? range : "—";
+      dv.className = speeds.length && range <= 10 ? "good" : speeds.length && range > 20 ? "bad" : "";
     }
-    statRing($("statDist"), range, 0, 20);
+    statRing($("statDist"), speeds.length ? range : null, 0, 20);
 
     setTxt("stWhipVal", n ? mx : "—");
     statRing($("statWhip"), mx, 0, 100);
@@ -1509,16 +1515,21 @@ statRing($("statWhip"), null, 0, 100);
     const sb = $("sweetBadge"), fb = $("focusBadge"), cmp = $("cmpTip");
     if (last) {
       if (sb) { sb.textContent = "有效击球"; sb.className = "hm-badge lime"; }
-      const dev = last.speed - a;
+      const hasSpd = Number.isFinite(last.speed);
+      const dev = hasSpd ? last.speed - a : 0;
       if (fb) {
-        if (n < 3) { fb.textContent = "记录中"; fb.className = "hm-badge muted"; }
+        if (!hasSpd) { fb.textContent = "速度未记录"; fb.className = "hm-badge muted"; }
+        else if (n < 3) { fb.textContent = "记录中"; fb.className = "hm-badge muted"; }
         else if (Math.abs(dev) <= 5) { fb.textContent = "强度稳定"; fb.className = "hm-badge outline"; }
         else if (dev < -5) { fb.textContent = "偏慢"; fb.className = "hm-badge warn"; }
         else { fb.textContent = "偏快"; fb.className = "hm-badge muted"; }
       }
       if (cmp) {
-        const d = Math.round(dev);
-        cmp.innerHTML = "比均速 <b>" + (d >= 0 ? "+" : "") + d + " km/h</b>";
+        if (!hasSpd) cmp.textContent = "本拍速度 —";
+        else {
+          const d = Math.round(dev);
+          cmp.innerHTML = "比均速 <b>" + (d >= 0 ? "+" : "") + d + " km/h</b>";
+        }
       }
     } else {
       if (sb) { sb.textContent = "等待击球"; sb.className = "hm-badge muted"; }
@@ -1532,7 +1543,7 @@ statRing($("statWhip"), null, 0, 100);
     for (let i = 0; i < 5; i++) {
       const s = recent[i - (5 - recent.length)];
       let cls = "";
-      if (s) {
+      if (s && Number.isFinite(s.speed)) {
         const d = s.speed - a;
         if (Math.abs(d) <= 5) { cls = " ok"; stable++; }
         else if (d < -5) cls = " bad";
@@ -1560,7 +1571,7 @@ statRing($("statWhip"), null, 0, 100);
     if (ft) {
       if (!last) { ft.textContent = "等待第一拍"; ft.className = "tr-fb-tag base"; ft.title = ""; }
       else {
-        ft.textContent = "球速 " + last.speed + " km/h";
+        ft.textContent = Number.isFinite(last.speed) ? "球速 " + last.speed + " km/h" : "球速 —";
         ft.className = "tr-fb-tag base";
         ft.title = "本拍球速；当前连续 " + streak + " 拍";
       }
@@ -1579,17 +1590,19 @@ statRing($("statWhip"), null, 0, 100);
     // 更多
     const fh = state.shots.filter(s => s.side === "正手").length;
     setTxt("rvBalls", n || "—");
-    setTxt("rvMaxSpeed", n ? mx : "—");
-    setTxt("rvRate", n ? Math.round(a) : "—");
+    setTxt("rvMaxSpeed", speeds.length ? mx : "—");
+    setTxt("rvRate", speeds.length ? Math.round(a) : "—");
     setTxt("rvStreak", longest || "—");
-    setTxt("rvFrame", n ? range : "—");
+    setTxt("rvFrame", speeds.length ? range : "—");
     setTxt("rvSide", n ? fh + " / " + (n - fh) : "—");
     if (n) {
       setTxt("rvComment", "打墙 · " + p.name + "：本组 " + n + "/" + WALL.size + " 球，最长连续 "
-        + longest + " 拍（目标 " + WALL.streak + "），均速 " + Math.round(a) + " km/h（目标 " + WALL.avg + "）。");
+        + longest + " 拍（目标 " + WALL.streak + "），均速 "
+        + (speeds.length ? Math.round(a) : "—") + " km/h（目标 " + WALL.avg + "）。");
     } else if (state.wallLast) {
       const L = state.wallLast;
-      setTxt("rvComment", "上一组： " + L.balls + " 球 · 最长连续 " + L.longest + " 拍 · 均速 " + L.avg + " km/h。");
+      setTxt("rvComment", "上一组： " + L.balls + " 球 · 最长连续 " + L.longest + " 拍 · 均速 "
+        + (L.avg != null ? L.avg : "—") + " km/h。");
     } else {
       setTxt("rvComment", "打墙 · " + p.name + "：打满 " + WALL.size + " 球为一组；两拍间隔超过 3 秒只重置连续数，不结束本组。");
     }
@@ -1900,9 +1913,18 @@ statRing($("statWhip"), null, 0, 100);
     };
   }
 
+  function shotAccepted(shot) {
+    if (state.mode === "wall") return true;
+    if (state.project === "early") return Number.isFinite(shot.ms);
+    if (state.project === "face") return Number.isFinite(shot.face);
+    if (state.project === "sweet") return typeof shot.sweet === "boolean";
+    return true;
+  }
+
   function setShot(shot, demo) {
     if (state.paused) return;
     if (!demo) state.demo = false;   // 真实 BLE 击球接入时调用 setShot(shot)
+    if (!shotAccepted(shot)) { toast("本拍缺少数值，未计入"); return; }
     if (state.mode === "wall") {
       if (state.shots.length >= WALL.size) { toast("本组已满 100 球，长按结束本组"); return; }
       addWallShot(shot);
@@ -1976,6 +1998,10 @@ statRing($("statWhip"), null, 0, 100);
   }
 
   function leaveTraining() {
+    if (EMBED) {
+      try { window.parent.postMessage({ type: "training-close" }, "*"); } catch (_) {}
+      return;
+    }
     if (!state.demo && state.shots.length
         && !window.confirm("结束本组并返回自由打球？已记录的球会保留。")) return;
     try {
@@ -2112,6 +2138,26 @@ statRing($("statWhip"), null, 0, 100);
     toast("本组已清空");
   });
 
+  // ---- 由 index.html 嵌入时：接收真实击球与连接状态 ----
+  function setConn(d) {
+    const chip = $("devChip"), tx = $("btTx");
+    if (chip) chip.classList.toggle("off", !d.connected);
+    if (tx) tx.textContent = d.connected
+      ? ("已连接" + (d.pct != null ? " · " + d.pct + "%" : "")) : "未连接";
+  }
+  window.addEventListener("message", (e) => {
+    if (EMBED && e.source !== window.parent) return;
+    const d = e.data || {};
+    if (d.type === "shot" && d.shot) setShot(d.shot, false);
+    else if (d.type === "conn") setConn(d);
+  });
+  if (EMBED) {
+    const dev = $("devChip");
+    if (dev) dev.addEventListener("click", () => toast("设备连接请在「打球」页操作"));
+    const dr = document.querySelector(".tr-demo");
+    if (dr) dr.hidden = true;
+  }
+
   // ---- 演示数据：23 个早引拍基线球（固定随机种子，刷新后画面一致） ----
   function mulberry32(a) {
     return function () {
@@ -2121,12 +2167,18 @@ statRing($("statWhip"), null, 0, 100);
       return ((t ^ t >>> 14) >>> 0) / 4294967296;
     };
   }
-  const seedRnd = mulberry32(20261211);
-  for (let i = 0; i < 23; i++) state.shots.push(makeShot(seedRnd));
-  state.dayBalls = state.shots.length;
+  if (!EMBED) {
+    const seedRnd = mulberry32(20261211);
+    for (let i = 0; i < 23; i++) state.shots.push(makeShot(seedRnd));
+    state.dayBalls = state.shots.length;
+  }
   applyModeChrome("action");
   refresh();
-  window.setTimeout(() => toast("演示数据 · 展开底部「更多」可模拟击球"), 600);
+  if (EMBED) {
+    try { window.parent.postMessage({ type: "training-ready" }, "*"); } catch (_) {}
+  } else {
+    window.setTimeout(() => toast("演示模式 · 从打球页「训练」进入可接收设备数据"), 600);
+  }
 })();
 
 </script>

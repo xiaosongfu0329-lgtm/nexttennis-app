@@ -1,9 +1,10 @@
 // Nexttennis V101 Service Worker — app shell cache for offline PWA
-const CACHE = "nexttennis-v85";   // v85：图标已补齐，触发一次重装把 manifest/图标纳入离线缓存
+const CACHE = "nexttennis-v86";   // v86：训练页纳入离线缓存；v85：图标已补齐
 const SHELL = [
   "./",
   "./index.html",
   "./traj3d.html",
+  "./training.html",
   "./racket_model.js",
   "./vendor/three.min.js",
   "./vendor/GLTFLoader.js",
