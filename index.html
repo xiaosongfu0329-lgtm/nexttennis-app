@@ -9867,11 +9867,18 @@ const tabTraining = $("tabTraining");
 if (tabTraining) tabTraining.addEventListener("click", openTraining);
 
 // ---------- 训练页浮层（iframe，保持首页 BLE 连接不断） ----------
+let trainingBC = null;
+try { trainingBC = new BroadcastChannel("nt_training"); } catch (_) {}
+let trainingMsgSeq = 0;
 function postTraining(message) {
+  if (!message || typeof message !== "object") return;
+  if (!message._id) message._id = ++trainingMsgSeq;
   const fr = $("trainingFrame");
-  if (!fr || !fr.contentWindow) return;
-  const target = location.origin && location.origin !== "null" ? location.origin : "*";
-  try { fr.contentWindow.postMessage(message, target); } catch (_) {}
+  if (fr && fr.contentWindow) {
+    const target = location.origin && location.origin !== "null" ? location.origin : "*";
+    try { fr.contentWindow.postMessage(message, target); } catch (_) {}
+  }
+  if (trainingBC) { try { trainingBC.postMessage(message); } catch (_) {} }
 }
 function postTrainingConn() {
   let ci = { connected: false, pct: null };
@@ -9879,10 +9886,11 @@ function postTrainingConn() {
   postTraining({ type: "conn", connected: !!ci.connected, pct: ci.pct });
 }
 function openTraining() {
+  console.log("[training] overlay open · bridge v20261220a");
   const ov = $("trainingOverlay"), fr = $("trainingFrame");
   if (!ov || !fr) return;
   const src = fr.getAttribute("src");
-  if (!src || src === "about:blank") fr.src = "training.html?embed=1";
+  if (!src || src === "about:blank") fr.src = "training.html?embed=1&v=20261220a";
   ov.hidden = false;
   postTrainingConn();
 }
@@ -9929,6 +9937,17 @@ setInterval(() => {
   const ov = $("trainingOverlay");
   if (ov && !ov.hidden) postTrainingConn();
 }, 2000);
+
+// 原生壳从训练页跳回 index?training=1 时，自动打开训练浮层
+function maybeOpenTrainingFromQuery() {
+  if (!/(\?|&)training=1\b/.test(location.search)) return;
+  setTimeout(openTraining, 250);
+}
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", maybeOpenTrainingFromQuery);
+} else {
+  maybeOpenTrainingFromQuery();
+}
 
 // B114：采集页竖屏视口下的翻转方向（手机往哪边横由人决定，记在本机）
 try { if (localStorage.getItem("nt_cap_flip") === "1") document.body.classList.add("capFlip"); } catch (_) {}
