@@ -3196,6 +3196,7 @@ function onWindow(meta, data) {
     winSeen.set(meta.seq, { sig: meta.winSig, t: now });
     winSeenPrune(now);
   }
+  window.__ntOnWinErr = "";
   let res;
   try {
   meta.rawSeq = meta.seq;
@@ -3360,6 +3361,13 @@ function onWindow(meta, data) {
     log(`[WHIP] 甩鞭评分计算异常: ${e.message}`, "log-warn");
   }
 
+  // 训练页浮层：先推本拍，再做 UI 渲染；避免渲染异常把训练数据一起吞掉
+  const frameHitEarly = !!(meta.frame && meta.frame.hit) || res.code === QC.FAIL_FRAME_HIT;
+  if (isQcOk(res.code, meta) && !frameHitEarly) {
+    try { meta.speedKmh = estimateSpeed(data).kmh; } catch (_) {}
+  }
+  try { postTrainingShotFromWindow(w, meta, res, frameHitEarly); } catch (_) {}
+
   currentWindow = w;
   sessionWindows.push(w);        // 含 FAIL 窗口，全部留存到本次会话结束
   if (!csvOpenSeg) csvOpenUncap();     // B96：段记录（导出按段切 CSV，不混场）
@@ -3375,7 +3383,11 @@ function onWindow(meta, data) {
   view.render(data, res.info.peakIdx, meta.t0Index);
   // 页7 正在看：新球到达后立刻换成这一拍
   if ($("page7") && $("page7").classList.contains("active")) trajMount();
-  } catch (err) { log(`[DBG] onWindow 异常: ${err.message}\n${err.stack}`, "log-fail"); return; }
+  } catch (err) {
+    window.__ntOnWinErr = (err && err.message) ? err.message : String(err);
+    log(`[DBG] onWindow 异常: ${err.message}\n${err.stack}`, "log-fail");
+    return;
+  }
 
   // ---- 声音反馈：暴击音必触发（任何一球都不允许沉默）----
   // 音效与话术分层：音效 <10ms 出手（含连击/达成）；话术每球最多一句，按优先级取。
@@ -3393,8 +3405,6 @@ function onWindow(meta, data) {
     setGauge(null);
   }
   meta.milestone = updateStreak(res, meta);   // combo / achieve / null
-  // 训练页浮层：本拍实时推给训练 iframe
-  try { postTrainingShotFromWindow(w, meta, res, frameHit); } catch (_) {}
   if (capOn) capMarkAdd(meta);                // 采集中：只打点（音频常开，不在此起停）
   audio.init().then(() => {
     const lat = audio.playImpact();
@@ -9885,7 +9895,9 @@ function trainingConnPayload() {
     type: "conn",
     connected: !!ci.connected,
     pct: ci.pct,
-    build: "20261220c",
+    build: "20261220d",
+    via: "parent",
+    err: window.__ntOnWinErr || "",
     at: Date.now()
   };
 }
@@ -9909,11 +9921,11 @@ function postTrainingConn() {
   if (ov && !ov.hidden) postTraining(payload);
 }
 function openTraining() {
-  console.log("[training] overlay open · bridge v20261220c");
+  console.log("[training] overlay open · bridge v20261220d");
   const ov = $("trainingOverlay"), fr = $("trainingFrame");
   if (!ov || !fr) return;
   const src = fr.getAttribute("src");
-  if (!src || src === "about:blank") fr.src = "training.html?embed=1&v=20261220c";
+  if (!src || src === "about:blank") fr.src = "training.html?embed=1&v=20261220d";
   ov.hidden = false;
   postTrainingConn();
 }
@@ -9925,7 +9937,7 @@ function postTrainingShotFromWindow(w, meta, res, frameHit) {
   if (!meta) return;
   const ov = $("trainingOverlay"), fr = $("trainingFrame");
   const open = !!(ov && !ov.hidden && fr);
-  const tdiag = (reason) => { if (open) postTraining({ type: "diag", reason: reason, build: "20261220c" }); };
+  const tdiag = (reason) => { if (open) postTraining({ type: "diag", reason: reason, build: "20261220d" }); };
   if (meta.isAnchor) { tdiag("anchor"); return; }
   if (!(isQcOk(res.code, meta) || frameHit)) { tdiag("qc"); return; }
   let face = null;
@@ -9952,7 +9964,7 @@ function postTrainingShotFromWindow(w, meta, res, frameHit) {
   // 跨页面桥：即使训练浮层没开（打球页单独运行），也把这一拍写给训练页
   try {
     localStorage.setItem("nt_training_shot_v1", JSON.stringify({
-      id: sid, shot: shot, at: Date.now(), build: "20261220c"
+      id: sid, shot: shot, at: Date.now(), build: "20261220d"
     }));
   } catch (_) {}
   if (open) {

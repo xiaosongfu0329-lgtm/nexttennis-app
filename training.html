@@ -767,7 +767,7 @@
       <button class="tr-mode on" id="modeTrain" type="button">动作训练</button>
       <button class="tr-mode" id="modeWall" type="button">打墙训练</button>
     </div>
-    <div class="tr-bridge" id="bridgeBar"><i></i><span id="bridgeTx">检查中…</span><em id="bridgeVer">v20261220c</em></div>
+    <div class="tr-bridge" id="bridgeBar"><i></i><span id="bridgeTx">检查中…</span><em id="bridgeVer">v20261220d</em></div>
     <!-- 渐变定义（三圆表共用） -->
     <svg width="0" height="0" style="position:absolute" aria-hidden="true">
       <defs>
@@ -1242,7 +1242,7 @@ statRing($("statWhip"), null, 0, 100);
     mode: "action", wallVariant: "fh", wallStreak: 0, wallLongest: 0, wallLastAt: 0, wallLast: null,
     project: "early", groupSize: 30, shots: [], paused: false, dayBalls: 0, demo: true,
     baselines: {}, targets: {}, groups: { early: 1, sweet: 1, face: 1, wall: 1 },
-    bridgeShots: 0, bridgeMsgAt: 0, bridgeConn: false, bridgeBuild: "", bridgeHostAt: 0, lastDiag: "", bridgeSeen: []
+    bridgeShots: 0, bridgeMsgAt: 0, bridgeConn: false, bridgeBuild: "", bridgeHostAt: 0, bridgeHostBuild: "", bridgeParentHost: false, bridgeParentErr: "", lastDiag: "", bridgeSeen: []
   };
   // 早引拍：正式门限等基线数据定档；演示暂用「基线中位 +20ms」
   const TARGET_DELTA = 20;
@@ -2162,9 +2162,17 @@ statRing($("statWhip"), null, 0, 100);
       if (state.bridgeSeen.length > 30) state.bridgeSeen.shift();
     }
     if (d.type === "conn") {
+      // 父页面（训练浮层所在页）是否真的收到 BLE 数据；用于区分「数据页」和「只是显示已连接」
+      if (d.via === "parent") {
+        state.bridgeParentHost = !!d.host;
+        state.bridgeParentErr = d.err || "";
+      }
+      if (d.host) {
+        state.bridgeHostAt = Date.now();
+        state.bridgeHostBuild = d.build || "";
+      }
       // 见过数据宿主的连接状态后，忽略非宿主页面（第二个 index）的连接状态
-      if (state.bridgeHostAt && !d.host) return;
-      if (d.host) state.bridgeHostAt = Date.now();
+      if (state.bridgeHostAt && !d.host) { updateBridgeBar(); return; }
       state.bridgeConn = !!d.connected;
       state.bridgeBuild = d.build || "";
       state.bridgeMsgAt = Date.now();
@@ -2237,8 +2245,17 @@ statRing($("statWhip"), null, 0, 100);
       tx.textContent = "已发送但未计入 · 检查通道/去重" + (state.bridgeBuild ? " · 首页 " + state.bridgeBuild : "");
       bar.classList.add("warn");
     } else {
+      const shownBuild = state.bridgeHostBuild || state.bridgeBuild;
+      const hostTag = cross
+        ? (state.bridgeHostAt ? "数据页在线" : "未发现数据页")
+        : (state.bridgeParentHost
+            ? "本页收数据"
+            : (state.bridgeHostAt ? "本页无数据 · 数据页在线" : "本页无数据 · 未发现数据页"));
+      const errTag = (!cross && state.bridgeParentErr)
+        ? " · 本页异常 " + String(state.bridgeParentErr).slice(0, 42) : "";
       tx.textContent = state.bridgeConn
-        ? ((cross ? "跨页已连接" : "已连通") + " · 等待击球" + (state.bridgeBuild ? " · 首页 " + state.bridgeBuild : " · 旧版首页"))
+        ? ((cross ? "跨页已连接" : "已连通") + " · 等待击球 · " + hostTag + errTag
+            + (shownBuild ? " · 首页 " + shownBuild : " · 旧版首页"))
         : (cross ? "跨页桥接正常 · 设备未连接" : "桥接正常 · 设备未连接");
     }
   }

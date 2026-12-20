@@ -1,11 +1,14 @@
 // Nexttennis V101 Service Worker — app shell cache for offline PWA
-const CACHE = "nexttennis-v87";   // v87：训练浮层 URL 也进离线缓存；v86：训练页纳入缓存
+const CACHE = "nexttennis-v90";   // v90：训练推送提前 + 宿主/异常诊断 d 版
 const SHELL = [
   "./",
   "./index.html",
   "./traj3d.html",
   "./training.html",
   "./training.html?embed=1&v=20261220a",
+  "./training.html?embed=1&v=20261220b",
+  "./training.html?embed=1&v=20261220c",
+  "./training.html?embed=1&v=20261220d",
   "./racket_model.js",
   "./vendor/three.min.js",
   "./vendor/GLTFLoader.js",
