@@ -9867,9 +9867,8 @@ const tabTraining = $("tabTraining");
 if (tabTraining) tabTraining.addEventListener("click", openTraining);
 
 // ---------- 训练页浮层（iframe，保持首页 BLE 连接不断） ----------
-let trainingBC = null;
-try { trainingBC = new BroadcastChannel("nt_training"); } catch (_) {}
 let trainingMsgSeq = 0;
+let trainingShotSeq = 0;
 function postTraining(message) {
   if (!message || typeof message !== "object") return;
   if (!message._id) message._id = ++trainingMsgSeq;
@@ -9878,19 +9877,43 @@ function postTraining(message) {
     const target = location.origin && location.origin !== "null" ? location.origin : "*";
     try { fr.contentWindow.postMessage(message, target); } catch (_) {}
   }
-  if (trainingBC) { try { trainingBC.postMessage(message); } catch (_) {} }
 }
-function postTrainingConn() {
+function trainingConnPayload() {
   let ci = { connected: false, pct: null };
   try { ci = homeConnInfo(); } catch (_) {}
-  postTraining({ type: "conn", connected: !!ci.connected, pct: ci.pct });
+  return {
+    type: "conn",
+    connected: !!ci.connected,
+    pct: ci.pct,
+    build: "20261220c",
+    at: Date.now()
+  };
+}
+function postTrainingConn() {
+  const payload = trainingConnPayload();
+  // 只有真正收到过 BLE 窗口的页面才是数据宿主，避免第二个 index 覆盖连接状态
+  const hasData = (typeof winRecvN === "number" && winRecvN > 0);
+  payload.host = hasData;
+  if (hasData) {
+    try {
+      localStorage.setItem("nt_training_conn_v1", JSON.stringify({
+        connected: payload.connected,
+        pct: payload.pct,
+        build: payload.build,
+        host: true,
+        at: payload.at
+      }));
+    } catch (_) {}
+  }
+  const ov = $("trainingOverlay");
+  if (ov && !ov.hidden) postTraining(payload);
 }
 function openTraining() {
-  console.log("[training] overlay open · bridge v20261220a");
+  console.log("[training] overlay open · bridge v20261220c");
   const ov = $("trainingOverlay"), fr = $("trainingFrame");
   if (!ov || !fr) return;
   const src = fr.getAttribute("src");
-  if (!src || src === "about:blank") fr.src = "training.html?embed=1&v=20261220a";
+  if (!src || src === "about:blank") fr.src = "training.html?embed=1&v=20261220c";
   ov.hidden = false;
   postTrainingConn();
 }
@@ -9899,10 +9922,12 @@ function closeTraining() {
   if (ov) ov.hidden = true;
 }
 function postTrainingShotFromWindow(w, meta, res, frameHit) {
+  if (!meta) return;
   const ov = $("trainingOverlay"), fr = $("trainingFrame");
-  if (!ov || ov.hidden || !fr) return;
-  if (!meta || meta.isAnchor || meta.sessState === "pause") return;
-  if (!(isQcOk(res.code, meta) || frameHit)) return;
+  const open = !!(ov && !ov.hidden && fr);
+  const tdiag = (reason) => { if (open) postTraining({ type: "diag", reason: reason, build: "20261220c" }); };
+  if (meta.isAnchor) { tdiag("anchor"); return; }
+  if (!(isQcOk(res.code, meta) || frameHit)) { tdiag("qc"); return; }
   let face = null;
   try {
     const t0i = Number.isFinite(meta.t0Index) ? meta.t0Index : 186;
@@ -9913,19 +9938,27 @@ function postTrainingShotFromWindow(w, meta, res, frameHit) {
   const sideRaw = meta.strokeFhBh && meta.strokeFhBh.side;
   const side = sideRaw === "正手" || sideRaw === "反手" ? sideRaw : "";
   const fwd = meta.late && Number.isFinite(meta.late.fwd_ms) ? Math.round(Math.abs(meta.late.fwd_ms)) : null;
-  postTraining({
-    type: "shot",
-    shot: {
-      ms: fwd,
-      speed: meta.speedKmh != null && Number.isFinite(meta.speedKmh) ? Math.round(meta.speedKmh) : null,
-      face: face,
-      pre: Number.isFinite(vol.pre_deg) ? Math.round(vol.pre_deg) : null,
-      post: Number.isFinite(vol.post_deg) ? Math.round(vol.post_deg) : null,
-      whip: meta.whip != null && Number.isFinite(meta.whip) ? Math.round(meta.whip) : null,
-      sweet: !frameHit,
-      side: side
-    }
-  });
+  const shot = {
+    ms: fwd,
+    speed: meta.speedKmh != null && Number.isFinite(meta.speedKmh) ? Math.round(meta.speedKmh) : null,
+    face: face,
+    pre: Number.isFinite(vol.pre_deg) ? Math.round(vol.pre_deg) : null,
+    post: Number.isFinite(vol.post_deg) ? Math.round(vol.post_deg) : null,
+    whip: meta.whip != null && Number.isFinite(meta.whip) ? Math.round(meta.whip) : null,
+    sweet: !frameHit,
+    side: side
+  };
+  const sid = "s" + Date.now().toString(36) + "_" + (++trainingShotSeq);
+  // 跨页面桥：即使训练浮层没开（打球页单独运行），也把这一拍写给训练页
+  try {
+    localStorage.setItem("nt_training_shot_v1", JSON.stringify({
+      id: sid, shot: shot, at: Date.now(), build: "20261220c"
+    }));
+  } catch (_) {}
+  if (open) {
+    postTraining({ type: "shot", shot: shot, _id: sid });
+    tdiag("sent");
+  }
 }
 window.addEventListener("message", (e) => {
   if (e.origin !== location.origin) return;
@@ -9933,10 +9966,7 @@ window.addEventListener("message", (e) => {
   if (d.type === "training-close") closeTraining();
   else if (d.type === "training-ready") postTrainingConn();
 });
-setInterval(() => {
-  const ov = $("trainingOverlay");
-  if (ov && !ov.hidden) postTrainingConn();
-}, 2000);
+setInterval(postTrainingConn, 2000);
 
 // 原生壳从训练页跳回 index?training=1 时，自动打开训练浮层
 function maybeOpenTrainingFromQuery() {

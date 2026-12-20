@@ -767,7 +767,7 @@
       <button class="tr-mode on" id="modeTrain" type="button">动作训练</button>
       <button class="tr-mode" id="modeWall" type="button">打墙训练</button>
     </div>
-    <div class="tr-bridge" id="bridgeBar"><i></i><span id="bridgeTx">检查中…</span><em id="bridgeVer">v20261220a</em></div>
+    <div class="tr-bridge" id="bridgeBar"><i></i><span id="bridgeTx">检查中…</span><em id="bridgeVer">v20261220c</em></div>
     <!-- 渐变定义（三圆表共用） -->
     <svg width="0" height="0" style="position:absolute" aria-hidden="true">
       <defs>
@@ -1242,7 +1242,7 @@ statRing($("statWhip"), null, 0, 100);
     mode: "action", wallVariant: "fh", wallStreak: 0, wallLongest: 0, wallLastAt: 0, wallLast: null,
     project: "early", groupSize: 30, shots: [], paused: false, dayBalls: 0, demo: true,
     baselines: {}, targets: {}, groups: { early: 1, sweet: 1, face: 1, wall: 1 },
-    bridgeShots: 0, bridgeMsgAt: 0, bridgeConn: false, bridgeSeen: []
+    bridgeShots: 0, bridgeMsgAt: 0, bridgeConn: false, bridgeBuild: "", bridgeHostAt: 0, lastDiag: "", bridgeSeen: []
   };
   // 早引拍：正式门限等基线数据定档；演示暂用「基线中位 +20ms」
   const TARGET_DELTA = 20;
@@ -1257,11 +1257,7 @@ statRing($("statWhip"), null, 0, 100);
   // 由 index.html 的 iframe 打开时：不灌演示数据，击球由父页面 postMessage 推入
   const EMBED = /(\?|&)embed=1\b/.test(location.search) || window.parent !== window;
   state.demo = !EMBED;
-  // 原生壳直接打开训练页时：回到 index 主场，由训练浮层承载，避免 BLE/语音留在旧页面
-  if (!EMBED && typeof AndroidBle !== "undefined" && !/(\?|&)demo=1\b/.test(location.search)) {
-    location.replace("index.html?training=1");
-    return;
-  }
+  // 独立训练页不再跳回 index：首页作为蓝牙宿主继续运行，击球经 localStorage 跨页送达
 
   const setTxt = (id, t) => { const el = $(id); if (el) el.textContent = t; };
   const round10 = v => Math.round(v / 10) * 10;
@@ -2166,9 +2162,17 @@ statRing($("statWhip"), null, 0, 100);
       if (state.bridgeSeen.length > 30) state.bridgeSeen.shift();
     }
     if (d.type === "conn") {
+      // 见过数据宿主的连接状态后，忽略非宿主页面（第二个 index）的连接状态
+      if (state.bridgeHostAt && !d.host) return;
+      if (d.host) state.bridgeHostAt = Date.now();
       state.bridgeConn = !!d.connected;
+      state.bridgeBuild = d.build || "";
       state.bridgeMsgAt = Date.now();
       setConn(d);
+      updateBridgeBar();
+    } else if (d.type === "diag") {
+      state.lastDiag = d.reason || "";
+      state.bridgeMsgAt = Date.now();
       updateBridgeBar();
     } else if (d.type === "shot" && d.shot) {
       state.bridgeShots += 1;
@@ -2177,33 +2181,65 @@ statRing($("statWhip"), null, 0, 100);
       updateBridgeBar();
     }
   }
-  let bridgeBC = null;
-  try { bridgeBC = new BroadcastChannel("nt_training"); } catch (_) {}
-  if (bridgeBC) bridgeBC.addEventListener("message", (e) => handleBridgeMessage(e.data));
   window.addEventListener("message", (e) => {
     if (EMBED && e.source !== window.parent) return;
     handleBridgeMessage(e.data);
   });
 
+  // ---- 跨页面桥：打球页（蓝牙宿主）把击球/连接写入 localStorage，训练页轮询读取 ----
+  // 解决「打球页在计数、训练页收不到」：训练页不依赖自己所在的页面接收 BLE 数据。
+  let lsShotId = "";
+  let lsConnAt = 0;
+  try {
+    const cur = JSON.parse(localStorage.getItem("nt_training_shot_v1") || "null");
+    if (cur && cur.id) lsShotId = cur.id;   // 打开瞬间的旧球不重复计入
+    const cn = JSON.parse(localStorage.getItem("nt_training_conn_v1") || "null");
+    if (cn && cn.at && Date.now() - cn.at < 6000) {
+      lsConnAt = cn.at;
+      handleBridgeMessage({ type: "conn", connected: !!cn.connected, pct: cn.pct, build: cn.build, host: !!cn.host });
+    }
+  } catch (_) {}
+  setInterval(() => {
+    let it = null, cn = null;
+    try { it = JSON.parse(localStorage.getItem("nt_training_shot_v1") || "null"); } catch (_) {}
+    if (it && it.id && it.id !== lsShotId) {
+      lsShotId = it.id;
+      handleBridgeMessage({ type: "shot", shot: it.shot, _id: it.id });
+    }
+    try { cn = JSON.parse(localStorage.getItem("nt_training_conn_v1") || "null"); } catch (_) {}
+    if (cn && cn.at && cn.at !== lsConnAt && Date.now() - cn.at < 6000) {
+      lsConnAt = cn.at;
+      handleBridgeMessage({ type: "conn", connected: !!cn.connected, pct: cn.pct, build: cn.build, host: !!cn.host });
+    }
+  }, 300);
+
   function updateBridgeBar() {
     const bar = $("bridgeBar"), tx = $("bridgeTx");
     if (!bar || !tx) return;
     bar.classList.remove("live", "warn");
-    if (!EMBED) {
-      tx.textContent = "独立页 · 收不到蓝牙数据，请从打球页「训练」进入";
-      bar.classList.add("warn");
-      return;
-    }
+    const cross = !EMBED;
     const since = state.bridgeMsgAt ? Date.now() - state.bridgeMsgAt : 99999;
     if (since > 4000) {
-      tx.textContent = "未收到首页数据 · 请确认从打球页「训练」进入";
+      tx.textContent = cross
+        ? "未收到打球页数据 · 请保持打球页运行"
+        : "未收到首页数据 · 请确认从打球页「训练」进入";
       bar.classList.add("warn");
     } else if (state.bridgeShots > 0) {
-      tx.textContent = "实时数据 · 已接收 " + state.bridgeShots + " 拍"
+      tx.textContent = (cross ? "跨页数据" : "实时数据") + " · 已接收 " + state.bridgeShots + " 拍"
         + (state.bridgeConn ? "" : " · 设备未连接");
       bar.classList.add("live");
+    } else if (!cross && state.lastDiag === "qc") {
+      tx.textContent = "已连通 · 本拍 QC 未通过" + (state.bridgeBuild ? " · 首页 " + state.bridgeBuild : "");
+      bar.classList.add("warn");
+    } else if (!cross && state.lastDiag === "anchor") {
+      tx.textContent = "已连通 · 本拍锚点窗" + (state.bridgeBuild ? " · 首页 " + state.bridgeBuild : "");
+    } else if (!cross && state.lastDiag === "sent") {
+      tx.textContent = "已发送但未计入 · 检查通道/去重" + (state.bridgeBuild ? " · 首页 " + state.bridgeBuild : "");
+      bar.classList.add("warn");
     } else {
-      tx.textContent = state.bridgeConn ? "已连通 · 等待击球" : "已连通 · 设备未连接";
+      tx.textContent = state.bridgeConn
+        ? ((cross ? "跨页已连接" : "已连通") + " · 等待击球" + (state.bridgeBuild ? " · 首页 " + state.bridgeBuild : " · 旧版首页"))
+        : (cross ? "跨页桥接正常 · 设备未连接" : "桥接正常 · 设备未连接");
     }
   }
   setInterval(updateBridgeBar, 1000);
@@ -2223,18 +2259,21 @@ statRing($("statWhip"), null, 0, 100);
       return ((t ^ t >>> 14) >>> 0) / 4294967296;
     };
   }
-  if (!EMBED) {
+  const demoQuery = /(\?|&)demo=1\b/.test(location.search);
+  if (!EMBED && demoQuery) {
     const seedRnd = mulberry32(20261211);
     for (let i = 0; i < 23; i++) state.shots.push(makeShot(seedRnd));
     state.dayBalls = state.shots.length;
   }
+  const demoBanner = document.querySelector(".tr-demo");
+  if (demoBanner) demoBanner.hidden = EMBED || !demoQuery;
   applyModeChrome("action");
   refresh();
   updateBridgeBar();
   if (EMBED) {
     try { window.parent.postMessage({ type: "training-ready" }, "*"); } catch (_) {}
   } else {
-    window.setTimeout(() => toast("演示模式 · 从打球页「训练」进入可接收设备数据"), 600);
+    window.setTimeout(() => toast(demoQuery ? "演示模式 · 击球由演示按钮生成" : "等待打球页击球数据 · 请保持打球页运行"), 600);
   }
 })();
 
