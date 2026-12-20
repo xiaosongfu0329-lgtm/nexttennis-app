@@ -1767,12 +1767,12 @@ function qmCompute(w) {
   const q = w && w.meta && w.meta.quat;
   if (!q || q.length !== PROTO.QUAT.count * 4) return null;
   const t0 = Number.isFinite(w.meta.t0Index) ? w.meta.t0Index : 186;
-  const face = QM.faceDeg(quatAtIdx(w, t0));
+  const face = faceDegCourtAt(w, t0);
 
   // 拍面稳定性：T0±50ms（微观段 1.0417ms/样本）
   const half = 48, vals = [];
   for (let i = Math.max(0, t0 - half); i <= Math.min(PROTO.WINDOW.samples - 1, t0 + half); i += 4) {
-    const d = QM.faceDeg(quatAtIdx(w, i));
+    const d = faceDegCourtAt(w, i);
     if (d != null) vals.push(d);
   }
   let faceStd = null;
@@ -4981,13 +4981,16 @@ function updateDiagnosis(w) {
   let fdeg = null;
   try {
     const t0i = Number.isFinite(w.meta.t0Index) ? w.meta.t0Index : 186;
-    fdeg = QM.faceDeg(quatAtIdx(w, t0i));
+    fdeg = faceDegCourtAt(w, t0i);
   } catch (_) { fdeg = null; }
   const faceEl = $("faceChip"), tellF = $("tellFace");
   const faceOk = fdeg != null && Number.isFinite(fdeg);
   if (faceEl) {
-    faceEl.textContent = faceOk ? `击球点拍面 ${Math.abs(fdeg).toFixed(0)}°` : "击球点拍面 —";
-    faceEl.classList.toggle("open", faceOk && Math.abs(fdeg) > 15);
+    const a = faceOk ? Math.abs(fdeg) : 0;
+    faceEl.textContent = faceOk
+      ? `击球点拍面 ${Math.abs(a) <= 3 ? "方正" : (fdeg > 0 ? "打开" : "关闭")} ${a.toFixed(0)}°`
+      : "击球点拍面 —";
+    faceEl.classList.toggle("open", faceOk && fdeg > 15);
   }
   if (tellF) tellF.className = "wlt" + (faceOk && Math.abs(fdeg) > 15 ? " warn" : "");
 
@@ -8606,7 +8609,7 @@ function homeRender() {
   try {
     if (w && w.meta) {
       const t0i = Number.isFinite(w.meta.t0Index) ? w.meta.t0Index : 186;
-      fdeg = QM.faceDeg(quatAtIdx(w, t0i));
+      fdeg = faceDegCourtAt(w, t0i);
     }
   } catch (_) { fdeg = null; }
   const face = fdeg != null && Number.isFinite(fdeg) ? fdeg : null;
@@ -8616,7 +8619,8 @@ function homeRender() {
     faceEl.classList.toggle("good", face != null && Math.abs(face) <= 15);
   }
   homeSet("stFaceLbl", face == null ? "拍面角"
-    : Math.abs(face) > 15 ? "拍面角·打开" : "拍面角·关闭");
+    : Math.abs(face) <= 5 ? "拍面角·方正"
+    : face > 0 ? "拍面角·打开" : "拍面角·关闭");
   statRing($("statFace"), face, -30, 30);
 
   const lateV = w && w.meta && w.meta.late;
@@ -9734,6 +9738,47 @@ function trajWorldQFix(w) {
   return quatFromTwoVectors(v, [0, 0, 1]);
 }
 
+// 原始四元数插值（不叠加 windowGravityFix），供轨迹同源计算使用
+function quatRawAtIdx(w, idx) {
+  const q = w && w.meta && w.meta.quat;
+  if (!q || idx == null) return null;
+  const N = PROTO.QUAT.count;
+  const i = Math.max(0, Math.min(PROTO.WINDOW.samples - 1, idx));
+  const k0 = Math.min(quatKForIdx(i), N - 1);
+  const i0 = idxForQuatK(k0);
+  const q0 = [q[k0 * 4], q[k0 * 4 + 1], q[k0 * 4 + 2], q[k0 * 4 + 3]];
+  if (i <= i0 || k0 >= N - 1) return q0;
+  const k1 = k0 + 1;
+  const i1 = idxForQuatK(k1);
+  const t = i1 > i0 ? (i - i0) / (i1 - i0) : 0;
+  const q1 = [q[k1 * 4], q[k1 * 4 + 1], q[k1 * 4 + 2], q[k1 * 4 + 3]];
+  return slerp(q0, q1, t);
+}
+
+// 与轨迹页同链路：qraw → qfix → 02 板修正 → q_wc → 球场系拍面仰角（有符号）
+const __trajQfixCache = new WeakMap();
+function faceDegCourtAt(w, idx) {
+  if (!w || !w.meta || !w.meta.quat) return null;
+  const qr = quatRawAtIdx(w, idx);
+  if (!qr) return null;
+  let qfix;
+  try {
+    qfix = __trajQfixCache.get(w);
+    if (!qfix) { qfix = trajWorldQFix(w); __trajQfixCache.set(w, qfix); }
+    if (!qfix) qfix = [1, 0, 0, 0];
+  } catch (_) { qfix = [1, 0, 0, 0]; }
+  let q = quatMul(qfix, qr);
+  const dev = String(w.meta.deviceName || w.meta.device_name || w.meta.dev
+    || (($("devName") || {}).textContent || ""));
+  if (dev.indexOf("Sensor_02") >= 0) q = quatMul(q, [0, 1, 0, 0]);
+  const qwc0 = w.meta.q_wc
+    || (w.meta.court_cal && w.meta.court_cal.q_wc)
+    || (typeof COURT === "object" && COURT && COURT.q) || null;
+  if (qwc0 && qwc0.length === 4) q = quatMul(quatConj(qwc0), q);
+  const f = rotateVecByQuat(q, [0, 1, 0]);
+  return Math.asin(Math.max(-1, Math.min(1, f[2]))) * 180 / Math.PI;
+}
+
 // 每窗 396 样本 → 世界系握点/拍头/拍杆/拍面横轴/法向（step=2，198 帧）
 // 链路与 analysis/_analyze_200213.py 1:1：
 //   q_raw → 静止门 q_fix → 板级修正 → 球场朝向 q_wc → 世界系加速度
@@ -9820,6 +9865,24 @@ function buildShot3DWorld(w) {
     out.normal.push(nm);
     out.t.push(Math.round(t[i] * 10000) / 10);   // ms，精确到 0.1ms
   }
+  // 前挥起点：QM.phase 的换向点 kMin，映射到轨迹采样点
+  out.fwdStartIndex = null;
+  out.fwdStartMs = null;
+  try {
+    const t0i = Number.isFinite(w.meta.t0Index) ? w.meta.t0Index : 186;
+    const ph = QM.phase(w, t0i);
+    if (ph) {
+      const iStart = Math.max(0, Math.min(NS - 1, idxForQuatK(ph.kMin)));
+      const targetT = t[iStart] * 1000;
+      let best = 0, bd = Infinity;
+      for (let j = 0; j < out.t.length; j++) {
+        const d = Math.abs(out.t[j] - targetT);
+        if (d < bd) { bd = d; best = j; }
+      }
+      out.fwdStartIndex = best;
+      out.fwdStartMs = out.t[best];
+    }
+  } catch (_) {}
   return out.grip.length >= 12 ? out : null;
 }
 
@@ -9909,7 +9972,7 @@ function trainingConnPayload() {
     type: "conn",
     connected: !!ci.connected,
     pct: ci.pct,
-    build: "20261220i",
+    build: "20261220k",
     via: "parent",
     err: window.__ntOnWinErr || "",
     at: Date.now()
@@ -9935,11 +9998,11 @@ function postTrainingConn() {
   if (ov && !ov.hidden) postTraining(payload);
 }
 function openTraining() {
-  console.log("[training] overlay open · bridge v20261220i");
+  console.log("[training] overlay open · bridge v20261220k");
   const ov = $("trainingOverlay"), fr = $("trainingFrame");
   if (!ov || !fr) return;
   const src = fr.getAttribute("src");
-  if (!src || src === "about:blank") fr.src = "training.html?embed=1&v=20261220i";
+  if (!src || src === "about:blank") fr.src = "training.html?embed=1&v=20261220k";
   ov.hidden = false;
   trainingWallMode = false;
   trainingMode = "action";
@@ -9958,13 +10021,13 @@ function postTrainingShotFromWindow(w, meta, res, frameHit) {
   if (!meta) return;
   const ov = $("trainingOverlay"), fr = $("trainingFrame");
   const open = !!(ov && !ov.hidden && fr);
-  const tdiag = (reason) => { if (open) postTraining({ type: "diag", reason: reason, build: "20261220i" }); };
+  const tdiag = (reason) => { if (open) postTraining({ type: "diag", reason: reason, build: "20261220k" }); };
   if (meta.isAnchor) { tdiag("anchor"); return; }
   if (!(isQcOk(res.code, meta) || frameHit)) { tdiag("qc"); return; }
   let face = null;
   try {
     const t0i = Number.isFinite(meta.t0Index) ? meta.t0Index : 186;
-    const f = QM.faceDeg(quatAtIdx(w, t0i));
+    const f = faceDegCourtAt(w, t0i);
     if (f != null && Number.isFinite(f)) face = Math.round(f);
   } catch (_) {}
   const vol = meta.vol || {};
@@ -9985,7 +10048,7 @@ function postTrainingShotFromWindow(w, meta, res, frameHit) {
   // 跨页面桥：即使训练浮层没开（打球页单独运行），也把这一拍写给训练页
   try {
     localStorage.setItem("nt_training_shot_v1", JSON.stringify({
-      id: sid, shot: shot, at: Date.now(), build: "20261220i"
+      id: sid, shot: shot, at: Date.now(), build: "20261220k"
     }));
   } catch (_) {}
   if (open) {

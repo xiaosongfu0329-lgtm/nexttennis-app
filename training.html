@@ -767,7 +767,7 @@
       <button class="tr-mode on" id="modeTrain" type="button">动作训练</button>
       <button class="tr-mode" id="modeWall" type="button">打墙训练</button>
     </div>
-    <div class="tr-bridge" id="bridgeBar"><i></i><span id="bridgeTx">检查中…</span><em id="bridgeVer">v20261220i</em></div>
+    <div class="tr-bridge" id="bridgeBar"><i></i><span id="bridgeTx">检查中…</span><em id="bridgeVer">v20261220k</em></div>
     <!-- 渐变定义（三圆表共用） -->
     <svg width="0" height="0" style="position:absolute" aria-hidden="true">
       <defs>
@@ -1319,9 +1319,9 @@ statRing($("statWhip"), null, 0, 100);
       return "接近目标，继续加提前量";
     }
     if (p.id === "sweet") return j === "ok" ? "击球落在甜区" : "未击中甜区（打框）";
-    if (j === "ok") return "|拍面角| ≤ 15°";
-    if (j === "bad") return "|拍面角| > 25°，拍面打开";
-    return "|拍面角| 15–25°，拍面略开";
+    if (j === "ok") return "|拍面角| ≤ 15°，拍面稳定";
+    if (j === "bad") return "|拍面角| > 25°，拍面过开或过闭";
+    return "|拍面角| 15–25°，拍面略开或略闭";
   }
 
   function setFbVal(text, cls) {
@@ -1393,7 +1393,10 @@ statRing($("statWhip"), null, 0, 100);
     let text = "";
     if (p === "early" && Number.isFinite(shot.ms)) text = Math.round(shot.ms) + "毫秒";
     else if (p === "sweet") text = shot.sweet ? "甜区" : "打框";
-    else if (p === "face" && Number.isFinite(shot.face)) text = Math.abs(Math.round(shot.face)) + "度";
+    else if (p === "face" && Number.isFinite(shot.face)) {
+      const a = Math.round(shot.face);
+      text = Math.abs(a) <= 3 ? "方正" : (a > 0 ? Math.abs(a) + "度打开" : Math.abs(a) + "度关闭");
+    }
     if (text) trainSpeak(text);
   }
   let beepCtx = null;
@@ -1775,7 +1778,8 @@ statRing($("statWhip"), null, 0, 100);
           else faceEl.classList.add(j === "ok" ? "good" : j === "bad" ? "bad" : "neutral");
         }
       }
-      setTxt("stFaceLbl", Math.abs(last.face) > 15 ? "拍面角·打开" : "拍面角·关闭");
+      setTxt("stFaceLbl", Math.abs(last.face) <= 5 ? "拍面角·方正"
+        : last.face > 0 ? "拍面角·打开" : "拍面角·关闭");
       statRing($("statFace"), last.face, -30, 30);
     } else {
       if (faceEl) { faceEl.textContent = "—"; faceEl.classList.remove("good", "bad", "neutral"); }
