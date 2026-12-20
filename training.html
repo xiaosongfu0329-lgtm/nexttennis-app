@@ -767,7 +767,7 @@
       <button class="tr-mode on" id="modeTrain" type="button">动作训练</button>
       <button class="tr-mode" id="modeWall" type="button">打墙训练</button>
     </div>
-    <div class="tr-bridge" id="bridgeBar"><i></i><span id="bridgeTx">检查中…</span><em id="bridgeVer">v20261220f</em></div>
+    <div class="tr-bridge" id="bridgeBar"><i></i><span id="bridgeTx">检查中…</span><em id="bridgeVer">v20261220g</em></div>
     <!-- 渐变定义（三圆表共用） -->
     <svg width="0" height="0" style="position:absolute" aria-hidden="true">
       <defs>
@@ -1369,7 +1369,58 @@ statRing($("statWhip"), null, 0, 100);
     if (lock) lock.hidden = wall || state.shots.length === 0;
   }
 
-  function addWallShot(shot, silent) {
+  // ---- 训练语音：短句 TTS（优先原生，嵌入时回退父页面）----
+  function trainSpeak(text) {
+    if (!text) return;
+    try {
+      const nb = window.AndroidBle || (window.parent && window.parent.AndroidBle);
+      if (nb && typeof nb.speak === "function") { nb.speak(text); return; }
+    } catch (_) {}
+    if (EMBED) {
+      try { window.parent.postMessage({ type: "training-voice", text: text }, "*"); return; } catch (_) {}
+    }
+    if ("speechSynthesis" in window) {
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = "zh-CN"; u.rate = 1.2; u.volume = 1;
+        window.speechSynthesis.speak(u);
+      } catch (_) {}
+    }
+  }
+  function speakActionShot(shot) {
+    const p = state.project;
+    let text = "";
+    if (p === "early" && Number.isFinite(shot.ms)) text = Math.round(shot.ms) + "毫秒";
+    else if (p === "sweet") text = shot.sweet ? "甜区" : "打框";
+    else if (p === "face" && Number.isFinite(shot.face)) text = Math.abs(Math.round(shot.face)) + "度";
+    if (text) trainSpeak(text);
+  }
+  let beepCtx = null;
+  function wallBeep(streak) {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      beepCtx = beepCtx || new Ctx();
+      if (beepCtx.state === "suspended") beepCtx.resume();
+      const t0 = beepCtx.currentTime;
+      const milestone = streak > 0 && streak % 10 === 0;
+      const notes = milestone ? [[1046, 0], [1318, 0.09]] : [[880, 0]];
+      notes.forEach(function (nf) {
+        const o = beepCtx.createOscillator(), g = beepCtx.createGain();
+        o.type = "sine"; o.frequency.value = nf[0];
+        const at = t0 + nf[1];
+        g.gain.setValueAtTime(0.0001, at);
+        g.gain.exponentialRampToValueAtTime(0.14, at + 0.006);
+        g.gain.exponentialRampToValueAtTime(0.0001, at + 0.07);
+        o.connect(g).connect(beepCtx.destination);
+        o.start(at); o.stop(at + 0.08);
+      });
+    } catch (_) {}
+  }
+  let wallStopTimer = null;
+
+  function addWallShot(shot, silent, demo) {
     const now = Date.now();
     if (state.wallLastAt && now - state.wallLastAt > WALL.gapMs) state.wallStreak = 0;
     state.wallStreak += 1;
@@ -1378,6 +1429,14 @@ statRing($("statWhip"), null, 0, 100);
     shot.t = now;
     state.shots.push(shot);
     state.dayBalls += 1;
+    if (!silent && !demo) {
+      // 短促连击提示音；停 3 秒后播报连击数
+      wallBeep(state.wallStreak);
+      clearTimeout(wallStopTimer);
+      wallStopTimer = setTimeout(function () {
+        if (state.mode === "wall" && state.wallStreak > 0) trainSpeak("连击 " + state.wallStreak);
+      }, WALL.gapMs + 150);
+    }
     if (!silent) {
       if (state.shots.length >= WALL.size) {
         toast("本组 " + WALL.size + " 球完成 · 最长连续 " + state.wallLongest + " 拍");
@@ -1944,9 +2003,10 @@ statRing($("statWhip"), null, 0, 100);
     if (!shotAccepted(shot)) { toast("本拍缺少数值，未计入"); return; }
     if (state.mode === "wall") {
       if (state.shots.length >= WALL.size) { toast("本组已满 100 球，长按结束本组"); return; }
-      addWallShot(shot);
+      addWallShot(shot, false, demo);
       return;
     }
+    if (!demo) speakActionShot(shot);
     state.shots.push(shot);
     state.dayBalls += 1;
     refresh();

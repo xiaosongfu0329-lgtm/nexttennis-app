@@ -2420,10 +2420,9 @@ class SanityCheckEngine {
 const VOICE_PACK_READY = false;
 const VOICE_LINES = {
   speed: [
-    "这一球 {v} 公里！", "球速 {v} 公里，不错！", "{v} 公里，继续保持！",
-    "这拍打出 {v} 公里！", "球速 {v}，节奏很好！", "{v} 公里，稳稳的！",
-    "漂亮的 {v} 公里！", "{v} 公里，手上有感觉！", "又一拍 {v} 公里！",
-    "{v} 公里，越来越顺！",
+    "{v} 公里", "{v} 公里，不错", "{v} 公里，很好", "{v} 公里，保持",
+    "{v} 公里，节奏好", "{v} 公里，稳稳的", "{v} 公里，漂亮",
+    "{v} 公里，手感好", "{v} 公里，越来越顺", "{v} 公里，继续",
   ],
   backswing: [
     "球拍再往后拉一点，蓄力更足", "引拍再充分一点，球会更重", "先把拍子带到位，再发力",
@@ -2433,7 +2432,7 @@ const VOICE_LINES = {
   ],
   followthrough: [
     "收拍再送远一点，动作会更好看", "击球后把拍子带完整", "跟着球走，收拍别停",
-    "随挥再长一点，球更稳", "打完这一拍，把拍子送出去", "收拍稍快，慢一点更容易控制落点",
+    "随挥再长一点，球更稳", "把拍子送出去", "收拍稍快，慢一点更容易控制落点",
     "拍子跟着挥到底", "收拍慢一点，节奏更好", "挥到最后别着急停",
     "把动作做完整，会更漂亮",
   ],
@@ -3225,14 +3224,7 @@ function onWindow(meta, data) {
     try {
       const sg = estimateSpeed(data);
       // 打墙训练球较轻：低速屏蔽门限从 40 降到 20 km/h
-      let wallGate = trainingWallMode;
-      if (!wallGate) {
-        try {
-          const tm = JSON.parse(localStorage.getItem("nt_training_mode_v1") || "null");
-          wallGate = !!(tm && tm.mode === "wall" && Date.now() - tm.at < 8000);
-        } catch (_) {}
-      }
-      const slowGate = wallGate ? 20 : 40;
+      const slowGate = activeTrainingMode() === "wall" ? 20 : 40;
       if (sg && Number.isFinite(sg.kmh) && sg.kmh < slowGate) gatedWhy = "slow:" + sg.kmh.toFixed(0) + ":" + slowGate;
     } catch (e) {}
   }
@@ -3423,7 +3415,10 @@ function onWindow(meta, data) {
     else if (meta.milestone === "achieve") audio.playAchieve();
   });
   // 2026-11-05 用户要求：采集中不播话术（会被录进音频）；未采集时才播球速/动作结果+鼓励
-  if (capOn) {
+  const trainVoiceMode = activeTrainingMode();
+  if (trainVoiceMode !== "off") {
+    $("ttsStat").textContent = trainVoiceMode === "wall" ? "打墙训练（训练页提示）" : "动作训练（训练页播报）";
+  } else if (capOn) {
     $("ttsStat").textContent = "采集中（不播报）";
   } else if (spd || frameHit) {
     const [cat, vars] = pickVoice(currentWindow, frameRes, spd);
@@ -9889,6 +9884,15 @@ if (tabTraining) tabTraining.addEventListener("click", openTraining);
 let trainingMsgSeq = 0;
 let trainingShotSeq = 0;
 let trainingWallMode = false;
+let trainingMode = "off";
+function activeTrainingMode() {
+  if (trainingMode === "wall" || trainingMode === "action") return trainingMode;
+  try {
+    const tm = JSON.parse(localStorage.getItem("nt_training_mode_v1") || "null");
+    if (tm && (tm.mode === "wall" || tm.mode === "action") && Date.now() - tm.at < 8000) return tm.mode;
+  } catch (_) {}
+  return "off";
+}
 function postTraining(message) {
   if (!message || typeof message !== "object") return;
   if (!message._id) message._id = ++trainingMsgSeq;
@@ -9905,7 +9909,7 @@ function trainingConnPayload() {
     type: "conn",
     connected: !!ci.connected,
     pct: ci.pct,
-    build: "20261220f",
+    build: "20261220g",
     via: "parent",
     err: window.__ntOnWinErr || "",
     at: Date.now()
@@ -9931,18 +9935,20 @@ function postTrainingConn() {
   if (ov && !ov.hidden) postTraining(payload);
 }
 function openTraining() {
-  console.log("[training] overlay open · bridge v20261220f");
+  console.log("[training] overlay open · bridge v20261220g");
   const ov = $("trainingOverlay"), fr = $("trainingFrame");
   if (!ov || !fr) return;
   const src = fr.getAttribute("src");
-  if (!src || src === "about:blank") fr.src = "training.html?embed=1&v=20261220f";
+  if (!src || src === "about:blank") fr.src = "training.html?embed=1&v=20261220g";
   ov.hidden = false;
   trainingWallMode = false;
+  trainingMode = "action";
   postTraining({ type: "training-visible" });
   postTrainingConn();
 }
 function closeTraining() {
   trainingWallMode = false;
+  trainingMode = "off";
   try { localStorage.setItem("nt_training_mode_v1", JSON.stringify({ mode: "off", at: Date.now() })); } catch (_) {}
   postTraining({ type: "training-hidden" });
   const ov = $("trainingOverlay");
@@ -9952,7 +9958,7 @@ function postTrainingShotFromWindow(w, meta, res, frameHit) {
   if (!meta) return;
   const ov = $("trainingOverlay"), fr = $("trainingFrame");
   const open = !!(ov && !ov.hidden && fr);
-  const tdiag = (reason) => { if (open) postTraining({ type: "diag", reason: reason, build: "20261220f" }); };
+  const tdiag = (reason) => { if (open) postTraining({ type: "diag", reason: reason, build: "20261220g" }); };
   if (meta.isAnchor) { tdiag("anchor"); return; }
   if (!(isQcOk(res.code, meta) || frameHit)) { tdiag("qc"); return; }
   let face = null;
@@ -9979,7 +9985,7 @@ function postTrainingShotFromWindow(w, meta, res, frameHit) {
   // 跨页面桥：即使训练浮层没开（打球页单独运行），也把这一拍写给训练页
   try {
     localStorage.setItem("nt_training_shot_v1", JSON.stringify({
-      id: sid, shot: shot, at: Date.now(), build: "20261220f"
+      id: sid, shot: shot, at: Date.now(), build: "20261220g"
     }));
   } catch (_) {}
   if (open) {
@@ -9993,8 +9999,13 @@ window.addEventListener("message", (e) => {
   if (d.type === "training-close") closeTraining();
   else if (d.type === "training-ready") postTrainingConn();
   else if (d.type === "training-mode") {
-    trainingWallMode = d.mode === "wall";
-    try { localStorage.setItem("nt_training_mode_v1", JSON.stringify({ mode: d.mode || "off", at: Date.now() })); } catch (_) {}
+    trainingMode = d.mode || "off";
+    trainingWallMode = trainingMode === "wall";
+    try { localStorage.setItem("nt_training_mode_v1", JSON.stringify({ mode: trainingMode, at: Date.now() })); } catch (_) {}
+  }
+  else if (d.type === "training-voice") {
+    const t = String(d.text || "").slice(0, 40);
+    if (t) { try { audio.speak(t); } catch (_) {} }
   }
 });
 setInterval(postTrainingConn, 2000);
