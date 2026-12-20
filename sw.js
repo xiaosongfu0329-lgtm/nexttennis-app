@@ -1,5 +1,5 @@
 // Nexttennis V101 Service Worker — app shell cache for offline PWA
-const CACHE = "nexttennis-v97";   // v97：轨迹页挥拍仰角 + 前挥起点 k 版
+const CACHE = "nexttennis-v98";   // v98：轨迹页默认视角反转 + 前挥起点弹窗 l 版
 const SHELL = [
   "./",
   "./index.html",

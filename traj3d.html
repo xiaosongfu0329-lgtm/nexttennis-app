@@ -57,6 +57,12 @@
     color:#a3e635;font-size:8px;display:flex;align-items:center;gap:4px}
   .coord i{width:5px;height:5px;border-radius:50%;background:#a3e635;box-shadow:0 0 6px #a3e635}
 
+  .fwd-pop{position:absolute;left:50%;top:54px;transform:translateX(-50%) translateY(-6px);
+    padding:6px 12px;border-radius:999px;background:rgba(8,20,16,.88);
+    border:1px solid rgba(34,211,238,.55);color:#a5f3fc;font-size:11px;font-weight:600;
+    letter-spacing:.3px;opacity:0;pointer-events:none;transition:.18s;white-space:nowrap;
+    box-shadow:0 6px 18px rgba(0,0,0,.35);z-index:5}
+  .fwd-pop.show{opacity:1;transform:translateX(-50%) translateY(0)}
   .hint{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);
     font-size:8.5px;color:#5f7b6b;letter-spacing:1px;z-index:4;white-space:nowrap}
 
@@ -131,6 +137,7 @@
       <span><i class="dot" style="background:#22d3ee"></i>前挥起点</span>
     </div>
     <div class="coord"><i></i>球场坐标</div>
+    <div class="fwd-pop" id="fwdPop">前挥起点 —</div>
     <div class="pop" id="pop">
       <div class="pt">击球瞬间 · T0</div>
       <div class="pr"><span>拍头速度</span><b id="popSpeed">—</b></div>
@@ -248,7 +255,7 @@ const rimLight = new THREE.DirectionalLight(0x9effa0, 0.45); rimLight.position.s
 
 const camera = new THREE.PerspectiveCamera(38, 1, 0.05, 80);
 camera.up.set(0, 0, 1);
-const cam = { yaw: -Math.PI / 2, pitch: 0, zoom: 1 };
+const cam = { yaw: Math.PI / 2, pitch: 0, zoom: 1 };
 const target = new THREE.Vector3();
 let DIST = 4, VW = 1, VH = 1;
 
@@ -671,7 +678,7 @@ function endPointer(e) {
 }
 cv.addEventListener('pointerup', endPointer);
 cv.addEventListener('pointercancel', endPointer);
-cv.addEventListener('dblclick', () => { cam.yaw = -Math.PI / 2; cam.pitch = 0; cam.zoom = 1; placeCam(); });
+cv.addEventListener('dblclick', () => { cam.yaw = Math.PI / 2; cam.pitch = 0; cam.zoom = 1; placeCam(); });
 
 /* ============================================================
    播放控制
@@ -751,6 +758,7 @@ function startPlay() {
   holdActive = false; endPauseUntil = 0; lastTick = 0;
   fwdHeldOnce = simT >= FWD_T - 0.5;
   fwdHoldActive = false;
+  const fp = $('fwdPop'); if (fp) fp.classList.remove('show');
   setPlaying(true);
 }
 
@@ -793,6 +801,7 @@ function tick(ts) {
       if (now >= fwdHoldUntil) {
         fwdHoldActive = false;
         simT = FWD_T + 1;
+        const fp = $('fwdPop'); if (fp) fp.classList.remove('show');
       }
     } else if (holdActive) {
       // T0 停顿：画面静止，拖影冻结
@@ -808,6 +817,7 @@ function tick(ts) {
         heldOnce = false;
         fwdHeldOnce = false;
         fwdHoldActive = false;
+        const fp = $('fwdPop'); if (fp) fp.classList.remove('show');
         applyFrame(0);
         bakeTrail(0);
       }
@@ -819,6 +829,11 @@ function tick(ts) {
         fwdHoldActive = true;
         fwdHoldUntil = now + FWD_PAUSE_MS;
         applyFrame(frameAt(FWD_T));
+        const fp = $('fwdPop');
+        if (fp) {
+          fp.textContent = '前挥起点 ' + (FWD_T >= 0 ? '+' : '') + Math.round(FWD_T) + 'ms';
+          fp.classList.add('show');
+        }
       } else {
         if (!heldOnce && simT >= TT[T0]) {
           simT = TT[T0];
@@ -867,6 +882,7 @@ function seekFromEvent(e) {
   heldOnce = t >= TT[T0];
   fwdHeldOnce = t >= FWD_T - 0.5;
   fwdHoldActive = false;
+  const fp = $('fwdPop'); if (fp) fp.classList.remove('show');
   applyFrame(frameAt(t));
   bakeTrail(frame);       // 拖动时用历史姿态烘焙完整拖影
 }
