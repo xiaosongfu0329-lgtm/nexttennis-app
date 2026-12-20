@@ -767,7 +767,7 @@
       <button class="tr-mode on" id="modeTrain" type="button">动作训练</button>
       <button class="tr-mode" id="modeWall" type="button">打墙训练</button>
     </div>
-    <div class="tr-bridge" id="bridgeBar"><i></i><span id="bridgeTx">检查中…</span><em id="bridgeVer">v20261220d</em></div>
+    <div class="tr-bridge" id="bridgeBar"><i></i><span id="bridgeTx">检查中…</span><em id="bridgeVer">v20261220f</em></div>
     <!-- 渐变定义（三圆表共用） -->
     <svg width="0" height="0" style="position:absolute" aria-hidden="true">
       <defs>
@@ -1638,6 +1638,7 @@ statRing($("statWhip"), null, 0, 100);
     openProj(false);
     applyModeChrome(mode);
     refresh();
+    publishTrainingMode();
     toast(mode === "wall" ? "打墙训练 · " + WALL_VARIANTS[state.wallVariant].name
                           : "动作训练 · " + PROJECTS[state.project].name);
   }
@@ -1931,7 +1932,14 @@ statRing($("statWhip"), null, 0, 100);
   }
 
   function setShot(shot, demo) {
-    if (state.paused) return;
+    if (state.paused) {
+      if (demo) return;              // 演示按钮尊重暂停
+      // 真实击球到达说明人已经在打：自动继续，避免暂停状态下静默丢球
+      state.paused = false;
+      const pb = $("pauseBtn");
+      if (pb) pb.classList.remove("on");
+      toast("检测到击球 · 已自动继续");
+    }
     if (!demo) state.demo = false;   // 真实 BLE 击球接入时调用 setShot(shot)
     if (!shotAccepted(shot)) { toast("本拍缺少数值，未计入"); return; }
     if (state.mode === "wall") {
@@ -2189,10 +2197,22 @@ statRing($("statWhip"), null, 0, 100);
       updateBridgeBar();
     }
   }
+  let modePublishing = true;
+  function publishTrainingMode(forceMode) {
+    const mode = typeof forceMode === "string" ? forceMode : state.mode;
+    try { localStorage.setItem("nt_training_mode_v1", JSON.stringify({ mode: mode, at: Date.now() })); } catch (_) {}
+    if (EMBED) {
+      try { window.parent.postMessage({ type: "training-mode", mode: mode }, "*"); } catch (_) {}
+    }
+  }
   window.addEventListener("message", (e) => {
     if (EMBED && e.source !== window.parent) return;
+    const d = e.data || {};
+    if (d.type === "training-hidden") { modePublishing = false; publishTrainingMode("off"); return; }
+    if (d.type === "training-visible") { modePublishing = true; publishTrainingMode(); return; }
     handleBridgeMessage(e.data);
   });
+  window.addEventListener("pagehide", () => publishTrainingMode("off"));
 
   // ---- 跨页面桥：打球页（蓝牙宿主）把击球/连接写入 localStorage，训练页轮询读取 ----
   // 解决「打球页在计数、训练页收不到」：训练页不依赖自己所在的页面接收 BLE 数据。
@@ -2287,6 +2307,8 @@ statRing($("statWhip"), null, 0, 100);
   applyModeChrome("action");
   refresh();
   updateBridgeBar();
+  publishTrainingMode();
+  setInterval(() => { if (modePublishing) publishTrainingMode(); }, 2000);
   if (EMBED) {
     try { window.parent.postMessage({ type: "training-ready" }, "*"); } catch (_) {}
   } else {

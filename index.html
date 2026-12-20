@@ -3224,7 +3224,16 @@ function onWindow(meta, data) {
   } else {
     try {
       const sg = estimateSpeed(data);
-      if (sg && Number.isFinite(sg.kmh) && sg.kmh < 40) gatedWhy = "slow:" + sg.kmh.toFixed(0);
+      // 打墙训练球较轻：低速屏蔽门限从 40 降到 20 km/h
+      let wallGate = trainingWallMode;
+      if (!wallGate) {
+        try {
+          const tm = JSON.parse(localStorage.getItem("nt_training_mode_v1") || "null");
+          wallGate = !!(tm && tm.mode === "wall" && Date.now() - tm.at < 8000);
+        } catch (_) {}
+      }
+      const slowGate = wallGate ? 20 : 40;
+      if (sg && Number.isFinite(sg.kmh) && sg.kmh < slowGate) gatedWhy = "slow:" + sg.kmh.toFixed(0) + ":" + slowGate;
     } catch (e) {}
   }
   if (gatedWhy) {
@@ -3232,7 +3241,7 @@ function onWindow(meta, data) {
     if (Date.now() - lastDropLogT > 5000) {
       lastDropLogT = Date.now();
       log(`丢弃窗口 seq=${meta.seq}：${gatedWhy === "pause" ? "拾球/暂停中"
-        : "球速 " + gatedWhy.slice(5) + " km/h < 40"}`
+        : "球速 " + gatedWhy.split(":")[1] + " km/h < " + gatedWhy.split(":")[2]}`
         + `（不记录不分析；累计 暂停丢 ${pausedDropsN} · 低速丢 ${slowDropsN}）`, "log-info");
     }
     $("reasmStat").textContent = parser.reasmStat;
@@ -9879,6 +9888,7 @@ if (tabTraining) tabTraining.addEventListener("click", openTraining);
 // ---------- 训练页浮层（iframe，保持首页 BLE 连接不断） ----------
 let trainingMsgSeq = 0;
 let trainingShotSeq = 0;
+let trainingWallMode = false;
 function postTraining(message) {
   if (!message || typeof message !== "object") return;
   if (!message._id) message._id = ++trainingMsgSeq;
@@ -9895,7 +9905,7 @@ function trainingConnPayload() {
     type: "conn",
     connected: !!ci.connected,
     pct: ci.pct,
-    build: "20261220d",
+    build: "20261220f",
     via: "parent",
     err: window.__ntOnWinErr || "",
     at: Date.now()
@@ -9921,15 +9931,20 @@ function postTrainingConn() {
   if (ov && !ov.hidden) postTraining(payload);
 }
 function openTraining() {
-  console.log("[training] overlay open · bridge v20261220d");
+  console.log("[training] overlay open · bridge v20261220f");
   const ov = $("trainingOverlay"), fr = $("trainingFrame");
   if (!ov || !fr) return;
   const src = fr.getAttribute("src");
-  if (!src || src === "about:blank") fr.src = "training.html?embed=1&v=20261220d";
+  if (!src || src === "about:blank") fr.src = "training.html?embed=1&v=20261220f";
   ov.hidden = false;
+  trainingWallMode = false;
+  postTraining({ type: "training-visible" });
   postTrainingConn();
 }
 function closeTraining() {
+  trainingWallMode = false;
+  try { localStorage.setItem("nt_training_mode_v1", JSON.stringify({ mode: "off", at: Date.now() })); } catch (_) {}
+  postTraining({ type: "training-hidden" });
   const ov = $("trainingOverlay");
   if (ov) ov.hidden = true;
 }
@@ -9937,7 +9952,7 @@ function postTrainingShotFromWindow(w, meta, res, frameHit) {
   if (!meta) return;
   const ov = $("trainingOverlay"), fr = $("trainingFrame");
   const open = !!(ov && !ov.hidden && fr);
-  const tdiag = (reason) => { if (open) postTraining({ type: "diag", reason: reason, build: "20261220d" }); };
+  const tdiag = (reason) => { if (open) postTraining({ type: "diag", reason: reason, build: "20261220f" }); };
   if (meta.isAnchor) { tdiag("anchor"); return; }
   if (!(isQcOk(res.code, meta) || frameHit)) { tdiag("qc"); return; }
   let face = null;
@@ -9964,7 +9979,7 @@ function postTrainingShotFromWindow(w, meta, res, frameHit) {
   // 跨页面桥：即使训练浮层没开（打球页单独运行），也把这一拍写给训练页
   try {
     localStorage.setItem("nt_training_shot_v1", JSON.stringify({
-      id: sid, shot: shot, at: Date.now(), build: "20261220d"
+      id: sid, shot: shot, at: Date.now(), build: "20261220f"
     }));
   } catch (_) {}
   if (open) {
@@ -9977,6 +9992,10 @@ window.addEventListener("message", (e) => {
   const d = e.data || {};
   if (d.type === "training-close") closeTraining();
   else if (d.type === "training-ready") postTrainingConn();
+  else if (d.type === "training-mode") {
+    trainingWallMode = d.mode === "wall";
+    try { localStorage.setItem("nt_training_mode_v1", JSON.stringify({ mode: d.mode || "off", at: Date.now() })); } catch (_) {}
+  }
 });
 setInterval(postTrainingConn, 2000);
 
