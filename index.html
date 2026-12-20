@@ -2782,7 +2782,7 @@ let sessionWindows = [];
 // 2026-11-06（B107）：本次连接收到的窗口数（含被丢弃的），锚点判定改用它——
 // 否则低速球/捡球被丢弃后，首个真球会被误当成锚点而跳过 vol 分析
 let winRecvN = 0;
-let pausedDropsN = 0, slowDropsN = 0, lastDropLogT = 0;
+let pausedDropsN = 0, slowDropsN = 0, pickupDropsN = 0, validWinN = 0, lastDropLogT = 0;
 let sessionStartTs = 0;
 // 2026-11-05（B95）：固件 seq 是 u8，重连/固件复位会归零；同一 sessionTag 内必须单调，
 // 否则 (会话, seq) 重复会让 windows.csv 串窗。这里由 App 统一重编号，raw seq 只用于丢包检测。
@@ -3216,29 +3216,42 @@ function onWindow(meta, data) {
   lastWinT = Date.now(); winTimes.push(lastWinT);   // 断连监控 R2：空档秒数与 60s 数据率
   // ---- B107：拾球/暂停 与 低速球 一律丢弃（不记录、不分析、不播报、不打点）----
   winRecvN += 1;
-  const isFirstWin = winRecvN === 1;
+  const isFirstWin = validWinN === 0;
   let gatedWhy = "";
   if (sessionState !== "train") {
     gatedWhy = "pause";
   } else {
+    // 敲球/捡球优先识别：拍面接近 -90°（朝下）
     try {
-      const sg = estimateSpeed(data);
-      // 打墙训练球较轻：低速屏蔽门限从 40 降到 20 km/h
-      const slowGate = activeTrainingMode() === "wall" ? 20 : 40;
-      if (sg && Number.isFinite(sg.kmh) && sg.kmh < slowGate) gatedWhy = "slow:" + sg.kmh.toFixed(0) + ":" + slowGate;
+      const t0i = findT0Index(data);
+      const f = faceDegCourtAt({ meta: meta, data: data }, t0i);
+      if (f != null && f <= -75) gatedWhy = "pickup:" + f.toFixed(0);
     } catch (e) {}
+    if (!gatedWhy) {
+      try {
+        const sg = estimateSpeed(data);
+        // 打墙训练球较轻：低速屏蔽门限从 40 降到 20 km/h
+        const slowGate = activeTrainingMode() === "wall" ? 20 : 40;
+        if (sg && Number.isFinite(sg.kmh) && sg.kmh < slowGate) gatedWhy = "slow:" + sg.kmh.toFixed(0) + ":" + slowGate;
+      } catch (e) {}
+    }
   }
   if (gatedWhy) {
-    if (gatedWhy === "pause") pausedDropsN += 1; else slowDropsN += 1;
+    if (gatedWhy === "pause") pausedDropsN += 1;
+    else if (gatedWhy.indexOf("pickup:") === 0) pickupDropsN += 1;
+    else slowDropsN += 1;
     if (Date.now() - lastDropLogT > 5000) {
       lastDropLogT = Date.now();
-      log(`丢弃窗口 seq=${meta.seq}：${gatedWhy === "pause" ? "拾球/暂停中"
-        : "球速 " + gatedWhy.split(":")[1] + " km/h < " + gatedWhy.split(":")[2]}`
-        + `（不记录不分析；累计 暂停丢 ${pausedDropsN} · 低速丢 ${slowDropsN}）`, "log-info");
+      const whyText = gatedWhy === "pause" ? "拾球/暂停中"
+        : gatedWhy.indexOf("pickup:") === 0 ? "捡球拍面 " + gatedWhy.split(":")[1] + "°（接近 -90°）"
+        : "球速 " + gatedWhy.split(":")[1] + " km/h < " + gatedWhy.split(":")[2];
+      log(`丢弃窗口 seq=${meta.seq}：${whyText}`
+        + `（不记录不分析；累计 暂停丢 ${pausedDropsN} · 捡球丢 ${pickupDropsN} · 低速丢 ${slowDropsN}）`, "log-info");
     }
     $("reasmStat").textContent = parser.reasmStat;
     return;
   }
+  validWinN += 1;
   res = qc.check(data, meta);
   const w = { meta, data, qc: res };
 
@@ -5856,7 +5869,7 @@ $("connectBtn").addEventListener("click", async () => {
   // 新连接：先按段归档上一次连接的全部 CSV（采集场次各自成文件，不再混场），再清空
   for (const seg of csvSegs) archiveSession(seg.tag, seg.wins, seg.mode);
   sessionWindows = [];
-  winRecvN = 0; pausedDropsN = 0; slowDropsN = 0; lastDropLogT = 0;   // B107：新连接重置丢弃计数与锚点序号
+  winRecvN = 0; pausedDropsN = 0; slowDropsN = 0; pickupDropsN = 0; validWinN = 0; lastDropLogT = 0;   // 新连接重置丢弃计数与锚点序号
   // B109：窗级传输异常统计随新会话重置
   linkQcCounts.OK = 0; linkQcCounts.SHORT = 0; linkQcCounts.INTERLEAVED = 0; linkQcCounts.DOUBLE = 0;
   gapEvents = 0; fastEvents = 0; winPaceList = []; lastValidWinTs = 0;
@@ -9972,7 +9985,7 @@ function trainingConnPayload() {
     type: "conn",
     connected: !!ci.connected,
     pct: ci.pct,
-    build: "20261220k",
+    build: "20261220l",
     via: "parent",
     err: window.__ntOnWinErr || "",
     at: Date.now()
@@ -9998,11 +10011,11 @@ function postTrainingConn() {
   if (ov && !ov.hidden) postTraining(payload);
 }
 function openTraining() {
-  console.log("[training] overlay open · bridge v20261220k");
+  console.log("[training] overlay open · bridge v20261220l");
   const ov = $("trainingOverlay"), fr = $("trainingFrame");
   if (!ov || !fr) return;
   const src = fr.getAttribute("src");
-  if (!src || src === "about:blank") fr.src = "training.html?embed=1&v=20261220k";
+  if (!src || src === "about:blank") fr.src = "training.html?embed=1&v=20261220l";
   ov.hidden = false;
   trainingWallMode = false;
   trainingMode = "action";
@@ -10021,7 +10034,7 @@ function postTrainingShotFromWindow(w, meta, res, frameHit) {
   if (!meta) return;
   const ov = $("trainingOverlay"), fr = $("trainingFrame");
   const open = !!(ov && !ov.hidden && fr);
-  const tdiag = (reason) => { if (open) postTraining({ type: "diag", reason: reason, build: "20261220k" }); };
+  const tdiag = (reason) => { if (open) postTraining({ type: "diag", reason: reason, build: "20261220l" }); };
   if (meta.isAnchor) { tdiag("anchor"); return; }
   if (!(isQcOk(res.code, meta) || frameHit)) { tdiag("qc"); return; }
   let face = null;
@@ -10048,7 +10061,7 @@ function postTrainingShotFromWindow(w, meta, res, frameHit) {
   // 跨页面桥：即使训练浮层没开（打球页单独运行），也把这一拍写给训练页
   try {
     localStorage.setItem("nt_training_shot_v1", JSON.stringify({
-      id: sid, shot: shot, at: Date.now(), build: "20261220k"
+      id: sid, shot: shot, at: Date.now(), build: "20261220l"
     }));
   } catch (_) {}
   if (open) {
