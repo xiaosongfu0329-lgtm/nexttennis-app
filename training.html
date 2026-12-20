@@ -767,7 +767,7 @@
       <button class="tr-mode on" id="modeTrain" type="button">动作训练</button>
       <button class="tr-mode" id="modeWall" type="button">打墙训练</button>
     </div>
-    <div class="tr-bridge" id="bridgeBar"><i></i><span id="bridgeTx">检查中…</span><em id="bridgeVer">v20261220h</em></div>
+    <div class="tr-bridge" id="bridgeBar"><i></i><span id="bridgeTx">检查中…</span><em id="bridgeVer">v20261220i</em></div>
     <!-- 渐变定义（三圆表共用） -->
     <svg width="0" height="0" style="position:absolute" aria-hidden="true">
       <defs>
@@ -1439,8 +1439,8 @@ statRing($("statWhip"), null, 0, 100);
       }, WALL.gapMs + 150);
     }
     if (!silent) {
-      if (state.shots.length >= WALL.size) {
-        toast("本组 " + WALL.size + " 球完成 · 最长连续 " + state.wallLongest + " 拍");
+      if (state.shots.length === WALL.size) {
+        toast("已到 " + WALL.size + " 球 · 继续记录，长按结束本组");
       }
       refresh();
     }
@@ -1509,7 +1509,7 @@ statRing($("statWhip"), null, 0, 100);
     if (tag) {
       let t = "待开始", c = "hm-state base";
       if (state.paused) t = "已暂停";
-      else if (n >= WALL.size) { t = "本组完成"; c = "hm-state live"; }
+      else if (n >= WALL.size) { t = "已达 " + WALL.size + " · 继续"; c = "hm-state live"; }
       else if (n) { t = "打墙中"; c = "hm-state live"; }
       tag.textContent = t;
       tag.className = c;
@@ -1724,7 +1724,7 @@ statRing($("statWhip"), null, 0, 100);
     if (tag) {
       let t = "待开始", c = "hm-state base";
       if (state.paused) t = "已暂停";
-      else if (n >= state.groupSize) { t = "本组完成"; c = "hm-state live"; }
+      else if (n >= state.groupSize) { t = "已达 " + state.groupSize + " · 继续"; c = "hm-state live"; }
       else if (n) { t = baseGroup ? "基线采集中" : "训练中"; c = "hm-state" + (baseGroup ? " base" : " live"); }
       tag.textContent = t;
       tag.className = c;
@@ -2003,7 +2003,7 @@ statRing($("statWhip"), null, 0, 100);
     if (!demo) state.demo = false;   // 真实 BLE 击球接入时调用 setShot(shot)
     if (!shotAccepted(shot)) { toast("本拍缺少数值，未计入"); return; }
     if (state.mode === "wall") {
-      if (state.shots.length >= WALL.size) { toast("本组已满 100 球，长按结束本组"); return; }
+      // 不按目标球数截断：实际打多少记多少，是否结束由用户长按决定
       addWallShot(shot, false, demo);
       return;
     }

@@ -9909,7 +9909,7 @@ function trainingConnPayload() {
     type: "conn",
     connected: !!ci.connected,
     pct: ci.pct,
-    build: "20261220h",
+    build: "20261220i",
     via: "parent",
     err: window.__ntOnWinErr || "",
     at: Date.now()
@@ -9935,11 +9935,11 @@ function postTrainingConn() {
   if (ov && !ov.hidden) postTraining(payload);
 }
 function openTraining() {
-  console.log("[training] overlay open · bridge v20261220h");
+  console.log("[training] overlay open · bridge v20261220i");
   const ov = $("trainingOverlay"), fr = $("trainingFrame");
   if (!ov || !fr) return;
   const src = fr.getAttribute("src");
-  if (!src || src === "about:blank") fr.src = "training.html?embed=1&v=20261220h";
+  if (!src || src === "about:blank") fr.src = "training.html?embed=1&v=20261220i";
   ov.hidden = false;
   trainingWallMode = false;
   trainingMode = "action";
@@ -9958,7 +9958,7 @@ function postTrainingShotFromWindow(w, meta, res, frameHit) {
   if (!meta) return;
   const ov = $("trainingOverlay"), fr = $("trainingFrame");
   const open = !!(ov && !ov.hidden && fr);
-  const tdiag = (reason) => { if (open) postTraining({ type: "diag", reason: reason, build: "20261220h" }); };
+  const tdiag = (reason) => { if (open) postTraining({ type: "diag", reason: reason, build: "20261220i" }); };
   if (meta.isAnchor) { tdiag("anchor"); return; }
   if (!(isQcOk(res.code, meta) || frameHit)) { tdiag("qc"); return; }
   let face = null;
@@ -9985,7 +9985,7 @@ function postTrainingShotFromWindow(w, meta, res, frameHit) {
   // 跨页面桥：即使训练浮层没开（打球页单独运行），也把这一拍写给训练页
   try {
     localStorage.setItem("nt_training_shot_v1", JSON.stringify({
-      id: sid, shot: shot, at: Date.now(), build: "20261220h"
+      id: sid, shot: shot, at: Date.now(), build: "20261220i"
     }));
   } catch (_) {}
   if (open) {
