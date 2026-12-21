@@ -135,6 +135,7 @@
       <span><i class="dot" style="background:#fb923c"></i>击球点</span>
       <span><i style="background:#facc15"></i>出球</span>
       <span><i class="dot" style="background:#22d3ee"></i>前挥起点</span>
+      <span><i style="background:#f472b6"></i>重力 g</span>
     </div>
     <div class="coord"><i></i>球场坐标</div>
     <div class="fwd-pop" id="fwdPop">前挥起点 —</div>
@@ -255,7 +256,8 @@ const rimLight = new THREE.DirectionalLight(0x9effa0, 0.45); rimLight.position.s
 
 const camera = new THREE.PerspectiveCamera(38, 1, 0.05, 80);
 camera.up.set(0, 0, 1);
-const cam = { yaw: Math.PI / 2, pitch: 0, zoom: 1 };
+// 侧视 YZ：相机在 +X，看 -X；屏幕右 = +Y（出球方向），引拍在左，Z 仍向上
+const cam = { yaw: 0, pitch: 0, zoom: 1 };
 const target = new THREE.Vector3();
 let DIST = 4, VW = 1, VH = 1;
 
@@ -311,6 +313,20 @@ const originDot = new THREE.Mesh(new THREE.SphereGeometry(0.02, 10, 10),
 originDot.position.set(0, 0, FLOOR + 0.004);
 scene.add(originDot);
 
+// 重力矢量 g：沿 -Z 向下，放在轨迹上方居中，保证入镜
+let gMaxZ = -1e9, gMinY = 1e9, gMaxY = -1e9;
+for (let i = 0; i < N; i++) {
+  gMaxZ = Math.max(gMaxZ, H[i][2]);
+  gMinY = Math.min(gMinY, H[i][1]);
+  gMaxY = Math.max(gMaxY, H[i][1]);
+}
+const gravityArrow = new THREE.ArrowHelper(
+  new THREE.Vector3(0, 0, -1),
+  new THREE.Vector3(0, (gMinY + gMaxY) / 2, gMaxZ + 0.06),
+  0.16, 0xf472b6, 0.035, 0.020
+);
+scene.add(gravityArrow);
+
 function ringLine(cx, cy, r, color, op) {
   const pts = [];
   for (let a = 0; a <= 64; a++) {
@@ -342,7 +358,7 @@ addLine(H.slice(iB), 0x64b4ff, 0.40, true);
 addLine(G, 0x64b4ff, 0.32, true);
 
 /* ---------------- 标记 / 网球 ---------------- */
-const fwdMark = new THREE.Mesh(new THREE.OctahedronGeometry(0.040),
+const fwdMark = new THREE.Mesh(new THREE.OctahedronGeometry(0.052),
   new THREE.MeshBasicMaterial({ color: 0x22d3ee }));
 fwdMark.position.copy(v3(H[FWD_I]));
 scene.add(fwdMark);
@@ -678,7 +694,7 @@ function endPointer(e) {
 }
 cv.addEventListener('pointerup', endPointer);
 cv.addEventListener('pointercancel', endPointer);
-cv.addEventListener('dblclick', () => { cam.yaw = Math.PI / 2; cam.pitch = 0; cam.zoom = 1; placeCam(); });
+cv.addEventListener('dblclick', () => { cam.yaw = 0; cam.pitch = 0; cam.zoom = 1; placeCam(); });
 
 /* ============================================================
    播放控制

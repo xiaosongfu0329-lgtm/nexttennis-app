@@ -3221,11 +3221,11 @@ function onWindow(meta, data) {
   if (sessionState !== "train") {
     gatedWhy = "pause";
   } else {
-    // 敲球/捡球优先识别：拍面接近 -90°（朝下）
+    // 敲球/捡球优先识别：拍面 ≤ -60°（朝下）
     try {
       const t0i = findT0Index(data);
       const f = faceDegCourtAt({ meta: meta, data: data }, t0i);
-      if (f != null && f <= -75) gatedWhy = "pickup:" + f.toFixed(0);
+      if (f != null && f <= -60) gatedWhy = "pickup:" + f.toFixed(0);
     } catch (e) {}
     if (!gatedWhy) {
       try {
@@ -3243,7 +3243,7 @@ function onWindow(meta, data) {
     if (Date.now() - lastDropLogT > 5000) {
       lastDropLogT = Date.now();
       const whyText = gatedWhy === "pause" ? "拾球/暂停中"
-        : gatedWhy.indexOf("pickup:") === 0 ? "捡球拍面 " + gatedWhy.split(":")[1] + "°（接近 -90°）"
+        : gatedWhy.indexOf("pickup:") === 0 ? "捡球拍面 " + gatedWhy.split(":")[1] + "°（≤ -60°）"
         : "球速 " + gatedWhy.split(":")[1] + " km/h < " + gatedWhy.split(":")[2];
       log(`丢弃窗口 seq=${meta.seq}：${whyText}`
         + `（不记录不分析；累计 暂停丢 ${pausedDropsN} · 捡球丢 ${pickupDropsN} · 低速丢 ${slowDropsN}）`, "log-info");
@@ -9985,7 +9985,7 @@ function trainingConnPayload() {
     type: "conn",
     connected: !!ci.connected,
     pct: ci.pct,
-    build: "20261220l",
+    build: "20261220m",
     via: "parent",
     err: window.__ntOnWinErr || "",
     at: Date.now()
@@ -10011,11 +10011,11 @@ function postTrainingConn() {
   if (ov && !ov.hidden) postTraining(payload);
 }
 function openTraining() {
-  console.log("[training] overlay open · bridge v20261220l");
+  console.log("[training] overlay open · bridge v20261220m");
   const ov = $("trainingOverlay"), fr = $("trainingFrame");
   if (!ov || !fr) return;
   const src = fr.getAttribute("src");
-  if (!src || src === "about:blank") fr.src = "training.html?embed=1&v=20261220l";
+  if (!src || src === "about:blank") fr.src = "training.html?embed=1&v=20261220m";
   ov.hidden = false;
   trainingWallMode = false;
   trainingMode = "action";
@@ -10034,7 +10034,7 @@ function postTrainingShotFromWindow(w, meta, res, frameHit) {
   if (!meta) return;
   const ov = $("trainingOverlay"), fr = $("trainingFrame");
   const open = !!(ov && !ov.hidden && fr);
-  const tdiag = (reason) => { if (open) postTraining({ type: "diag", reason: reason, build: "20261220l" }); };
+  const tdiag = (reason) => { if (open) postTraining({ type: "diag", reason: reason, build: "20261220m" }); };
   if (meta.isAnchor) { tdiag("anchor"); return; }
   if (!(isQcOk(res.code, meta) || frameHit)) { tdiag("qc"); return; }
   let face = null;
@@ -10061,7 +10061,7 @@ function postTrainingShotFromWindow(w, meta, res, frameHit) {
   // 跨页面桥：即使训练浮层没开（打球页单独运行），也把这一拍写给训练页
   try {
     localStorage.setItem("nt_training_shot_v1", JSON.stringify({
-      id: sid, shot: shot, at: Date.now(), build: "20261220l"
+      id: sid, shot: shot, at: Date.now(), build: "20261220m"
     }));
   } catch (_) {}
   if (open) {

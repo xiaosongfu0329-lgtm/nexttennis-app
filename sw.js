@@ -1,5 +1,5 @@
 // Nexttennis V101 Service Worker — app shell cache for offline PWA
-const CACHE = "nexttennis-v99";   // v99：敲球/捡球拍面 -90° 屏蔽 l 版
+const CACHE = "nexttennis-v100";  // v100：捡球门限 -60° + 轨迹侧视/重力 m 版
 const SHELL = [
   "./",
   "./index.html",
@@ -17,6 +17,7 @@ const SHELL = [
   "./training.html?embed=1&v=20261220j",
   "./training.html?embed=1&v=20261220k",
   "./training.html?embed=1&v=20261220l",
+  "./training.html?embed=1&v=20261220m",
   "./racket_model.js",
   "./vendor/three.min.js",
   "./vendor/GLTFLoader.js",
