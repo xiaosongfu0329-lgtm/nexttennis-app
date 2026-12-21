@@ -295,7 +295,8 @@ const rimLight = new THREE.DirectionalLight(0x9effa0, 0.45); rimLight.position.s
 const camera = new THREE.PerspectiveCamera(38, 1, 0.05, 80);
 camera.up.set(0, 0, 1);
 // 侧视 YZ：相机在 +X，看 -X；屏幕右 = +Y（出球方向），引拍在左，Z 仍向上
-const cam = { yaw: 0, pitch: 0, zoom: 1 };
+// 初始略俯视，能看到地面网格和完整 loop
+const cam = { yaw: 0, pitch: 0.26, zoom: 1 };
 const target = new THREE.Vector3();
 let DIST = 4, VW = 1, VH = 1;
 
@@ -314,10 +315,9 @@ function resize() {
   if (!w || !h) return;
   renderer.setSize(w, h, false);
   VW = w; VH = h;
-  // 只按击球前后 ±300ms 的范围取景，让球拍在手机屏里足够大、拖影看得清
+  // 按整段挥拍轨迹取景，保证引拍 loop 与随挥都完整入镜
   const mn = [1e9,1e9,1e9], mx = [-1e9,-1e9,-1e9];
   for (let i = 0; i < N; i++) {
-    if (Math.abs(TT[i]) > 300) continue;
     for (const p of [H[i], G[i]]) for (let k = 0; k < 3; k++) {
       mn[k] = Math.min(mn[k], p[k]); mx[k] = Math.max(mx[k], p[k]);
     }
@@ -325,7 +325,7 @@ function resize() {
   target.set((mn[0]+mx[0])/2, (mn[1]+mx[1])/2, (mn[2]+mx[2])/2);
   const R = Math.hypot(mx[0]-mn[0], mx[1]-mn[1], mx[2]-mn[2]) * 0.5;
   const vfov = 38 * Math.PI / 180, hfov = 2 * Math.atan(Math.tan(vfov/2) * w / h);
-  DIST = R / Math.sin(Math.max(0.1, Math.min(vfov/2, hfov/2))) * 0.62;
+  DIST = R / Math.sin(Math.max(0.1, Math.min(vfov/2, hfov/2))) * 1.12;
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   placeCam();
@@ -738,7 +738,7 @@ function endPointer(e) {
 }
 cv.addEventListener('pointerup', endPointer);
 cv.addEventListener('pointercancel', endPointer);
-cv.addEventListener('dblclick', () => { cam.yaw = 0; cam.pitch = 0; cam.zoom = 1; placeCam(); });
+cv.addEventListener('dblclick', () => { cam.yaw = 0; cam.pitch = 0.26; cam.zoom = 1; placeCam(); });
 
 /* ============================================================
    播放控制
