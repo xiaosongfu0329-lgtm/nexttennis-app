@@ -249,26 +249,32 @@ FWD_I = clamp(FWD_I, 0, N-1);
 const FWD_T = TT[FWD_I];
 $('fwdChip').textContent = '前挥 ' + (FWD_T >= 0 ? '+' : '') + (FWD_T / 1000).toFixed(2) + 's';
 
-// 拉拍结束 t_be：拍头沿前挥方向的向后位移最小点（与离线探针同口径）
-let BE_I = FWD_I, BE_B = Infinity;
+// 拉拍结束 t_be：拍头高度的最后一个显著峰值（拉拍→降拍转折点）
+let BE_I = FWD_I;
 {
-  let i0 = 0;
-  while (i0 < T0 && TT[i0] < TT[T0] - 150) i0++;
-  const uu = [0, 0, 0];
-  for (let i = Math.max(1, i0 + 1); i <= T0; i++) {
-    uu[0] += H[i][0] - H[i-1][0];
-    uu[1] += H[i][1] - H[i-1][1];
-    uu[2] += H[i][2] - H[i-1][2];
+  const zs = new Array(N);
+  for (let i = 0; i < N; i++) {
+    const a = Math.max(0, i - 1), b = Math.min(N - 1, i + 1);
+    zs[i] = SHF[i][2] * 0.5 + SHF[a][2] * 0.25 + SHF[b][2] * 0.25;
   }
-  const un = unit(uu);
   let lo = 0;
-  while (lo < T0 && TT[lo] < TT[T0] - 900) lo++;
+  while (lo < T0 && TT[lo] < TT[T0] - 800) lo++;
   let hi = T0;
-  while (hi < N - 1 && TT[hi] <= TT[T0] + 20) hi++;
-  for (let i = lo; i <= hi; i++) {
-    const b = H[i][0]*un[0] + H[i][1]*un[1] + H[i][2]*un[2];
-    if (b < BE_B) { BE_B = b; BE_I = i; }
+  while (hi < N - 1 && TT[hi] < TT[T0] - 60) hi++;
+  const span = Math.max(3, Math.round(250 / Math.max(8, TT[1] - TT[0])));
+  let best = -1;
+  for (let k = Math.max(1, lo); k < Math.min(N - 1, hi); k++) {
+    if (zs[k] >= zs[k-1] && zs[k] >= zs[k+1]) {
+      let mn = zs[k];
+      for (let j = k + 1; j < Math.min(N, k + span); j++) mn = Math.min(mn, zs[j]);
+      if (zs[k] - mn > 0.05) best = k;   // 取最后一个显著峰值
+    }
   }
+  if (best < 0) {                      // 退化：窗口内最高点
+    let mz = -2;
+    for (let k = lo; k <= hi; k++) if (zs[k] > mz) { mz = zs[k]; best = k; }
+  }
+  if (best >= 0) BE_I = best;
 }
 const BE_T = TT[BE_I];
 $('bePop').textContent = '拉拍结束 ' + (BE_T >= 0 ? '+' : '') + Math.round(BE_T) + 'ms';
