@@ -63,6 +63,12 @@
     letter-spacing:.3px;opacity:0;pointer-events:none;transition:.18s;white-space:nowrap;
     box-shadow:0 6px 18px rgba(0,0,0,.35);z-index:5}
   .fwd-pop.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  .be-pop{position:absolute;left:50%;top:86px;transform:translateX(-50%) translateY(-6px);
+    padding:5px 11px;border-radius:999px;background:rgba(8,20,16,.88);
+    border:1px solid rgba(163,230,53,.5);color:#d9f99d;font-size:10.5px;font-weight:600;
+    letter-spacing:.3px;opacity:0;pointer-events:none;transition:.18s;white-space:nowrap;
+    box-shadow:0 6px 18px rgba(0,0,0,.35);z-index:5}
+  .be-pop.show{opacity:1;transform:translateX(-50%) translateY(0)}
   .hint{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);
     font-size:8.5px;color:#5f7b6b;letter-spacing:1px;z-index:4;white-space:nowrap}
 
@@ -135,10 +141,12 @@
       <span><i class="dot" style="background:#fb923c"></i>击球点</span>
       <span><i style="background:#facc15"></i>出球</span>
       <span><i class="dot" style="background:#22d3ee"></i>前挥起点</span>
+      <span><i class="dot" style="background:#a3e635"></i>拉拍结束</span>
       <span><i style="background:#f472b6"></i>重力 g</span>
     </div>
     <div class="coord"><i></i>球场坐标</div>
     <div class="fwd-pop" id="fwdPop">前挥起点 —</div>
+    <div class="be-pop" id="bePop">拉拍结束 —</div>
     <div class="pop" id="pop">
       <div class="pt">击球瞬间 · T0</div>
       <div class="pr"><span>拍头速度</span><b id="popSpeed">—</b></div>
@@ -240,6 +248,30 @@ if (FWD_I == null) {
 FWD_I = clamp(FWD_I, 0, N-1);
 const FWD_T = TT[FWD_I];
 $('fwdChip').textContent = '前挥 ' + (FWD_T >= 0 ? '+' : '') + (FWD_T / 1000).toFixed(2) + 's';
+
+// 拉拍结束 t_be：拍头沿前挥方向的向后位移最小点（与离线探针同口径）
+let BE_I = FWD_I, BE_B = Infinity;
+{
+  let i0 = 0;
+  while (i0 < T0 && TT[i0] < TT[T0] - 150) i0++;
+  const uu = [0, 0, 0];
+  for (let i = Math.max(1, i0 + 1); i <= T0; i++) {
+    uu[0] += H[i][0] - H[i-1][0];
+    uu[1] += H[i][1] - H[i-1][1];
+    uu[2] += H[i][2] - H[i-1][2];
+  }
+  const un = unit(uu);
+  let lo = 0;
+  while (lo < T0 && TT[lo] < TT[T0] - 900) lo++;
+  let hi = T0;
+  while (hi < N - 1 && TT[hi] <= TT[T0] + 20) hi++;
+  for (let i = lo; i <= hi; i++) {
+    const b = H[i][0]*un[0] + H[i][1]*un[1] + H[i][2]*un[2];
+    if (b < BE_B) { BE_B = b; BE_I = i; }
+  }
+}
+const BE_T = TT[BE_I];
+$('bePop').textContent = '拉拍结束 ' + (BE_T >= 0 ? '+' : '') + Math.round(BE_T) + 'ms';
 
 const BALL_SPEED = IMPACT.sp * 1.4;
 const ballDir = (() => { let n = NMF[T0].slice(); if (n[1] < 0) n = n.map(v => -v); return unit(n); })();
@@ -362,6 +394,12 @@ const fwdMark = new THREE.Mesh(new THREE.OctahedronGeometry(0.052),
   new THREE.MeshBasicMaterial({ color: 0x22d3ee }));
 fwdMark.position.copy(v3(H[FWD_I]));
 scene.add(fwdMark);
+
+// 拉拍结束标记：与“前挥起点”同时保留，便于对比
+const beMark = new THREE.Mesh(new THREE.OctahedronGeometry(0.045),
+  new THREE.MeshBasicMaterial({ color: 0xa3e635 }));
+beMark.position.copy(v3(H[BE_I]));
+scene.add(beMark);
 
 const impactMark = new THREE.Mesh(new THREE.OctahedronGeometry(0.032),
   new THREE.MeshBasicMaterial({ color: 0xfb923c }));
@@ -731,6 +769,15 @@ function updateHUD() {
   const t = TT[frame];
   $('time').textContent = (t >= 0 ? '+' : '') + (t / 1000).toFixed(2) + 's';
   $('topTime').textContent = 'T0 ' + (t / 1000).toFixed(2) + 's';
+
+  // 拉拍结束浮层：在 t_be 附近显示；前挥起点停顿时也强制显示，保证两者同屏
+  const bp = $('bePop');
+  if (bp) {
+    const nearBE = t >= BE_T - 30 && t <= BE_T + 300;
+    const atFwd = Math.abs(t - FWD_T) <= 2;
+    if (nearBE || atFwd) bp.classList.add('show');
+    else bp.classList.remove('show');
+  }
   $('mSpeed').textContent = (info.sp * 3.6).toFixed(0);
   $('mAz').textContent = info.az.toFixed(0);
   $('mTilt').textContent = info.tilt.toFixed(1);
