@@ -271,14 +271,14 @@ if (s.qwcMissing) {
 // T0：t 最接近 0 的帧
 const T0 = TT.reduce((best, t, i) => Math.abs(t) < Math.abs(TT[best]) ? i : best, 0);
 
-/* 朝向归一化：标准出球朝向时击球帧拍面法向 y<0、拍头向 +Y 前挥；
-   若该拍世界系整体转了 180°（法向 y>0 或拍头向 -Y 移动），
+/* 朝向归一化：用击球前后拍头的 Y 向速度判断——标准朝向时拍头向 +Y 前挥；
+   握拍翻转 180° 只会让拍面法向在面内翻转，不改变拍头前进方向，不能用拍面法向判断。
+   若拍头在 T0 附近向 -Y 移动（该拍世界系整体转了 180°），
    把位置与姿态整体绕 Z 轴转 180°，保证统一从球员右侧看：蓝点在左、橙点在右、出球向右 */
 (() => {
-  const n = NMF[T0];
   const i0 = Math.max(0, T0 - 2), i1 = Math.min(N - 1, T0 + 2);
   const vy = H[i1][1] - H[i0][1];
-  const needFlip = Math.abs(n[1]) > 0.05 ? n[1] > 0 : vy < 0;
+  const needFlip = vy < 0;
   if (!needFlip) return;
   for (let i = 0; i < N; i++) {
     for (const arr of [G[i], H[i], SHF[i], WDF[i], NMF[i]]) {
