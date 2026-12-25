@@ -343,7 +343,16 @@ const BE_T = TT[BE_I];
 $('bePop').textContent = '拉拍结束 ' + (BE_T >= 0 ? '+' : '') + Math.round(BE_T) + 'ms';
 
 const BALL_SPEED = IMPACT.sp * 1.4;
-const ballDir = (() => { let n = NMF[T0].slice(); if (n[1] < 0) n = n.map(v => -v); return unit(n); })();
+const ballDir = (() => {
+  // 出球方向：顺着挥拍方向（拍头 T0 处速度）飞出，并保证朝 +Y —— 右侧视角（屏幕右 = +Y）里球向右飞
+  let n = NMF[T0].slice(); if (n[1] < 0) n = n.map(v => -v);
+  n = unit(n);
+  const a = Math.max(0, T0 - 2), b = Math.min(N - 1, T0 + 2);
+  const hv = [H[b][0] - H[a][0], H[b][1] - H[a][1], H[b][2] - H[a][2]];
+  if (n[0]*hv[0] + n[1]*hv[1] + n[2]*hv[2] < 0) n = n.map(v => -v);
+  if (n[1] < 0) n = n.map(v => -v);
+  return n;
+})();
 const BALL_KMH = Math.round(BALL_SPEED * 3.6);
 $('ballChip').textContent = '出球 ≈ ' + BALL_KMH + ' km/h';
 
@@ -355,7 +364,8 @@ scene.add(new THREE.AmbientLight(0xffffff, 0.75));
 const keyLight = new THREE.DirectionalLight(0xffffff, 0.95); keyLight.position.set(2, -3, 4); scene.add(keyLight);
 const rimLight = new THREE.DirectionalLight(0x9effa0, 0.45); rimLight.position.set(-2, 3, 2); scene.add(rimLight);
 
-const camera = new THREE.PerspectiveCamera(38, 1, 0.05, 80);
+const BASE_FOV = 38, TOP_PITCH = 1.55;
+const camera = new THREE.PerspectiveCamera(BASE_FOV, 1, 0.05, 120);
 camera.up.set(0, 0, 1);
 // 侧视 YZ：相机在 +X，看 -X；屏幕右 = +Y（出球方向），引拍在左，Z 仍向上
 // 初始略俯视，能看到地面网格和完整 loop
@@ -365,7 +375,11 @@ let DIST = 4, VW = 1, VH = 1;
 
 const camBase = new THREE.Vector3();
 function placeCam() {
-  const cp = Math.cos(cam.pitch), d = DIST * cam.zoom;
+  // 越接近顶视，镜头拉远 + 视角收窄（长焦近似正交），消除俯视时高度差造成的视差，
+  // 让空中轨迹与地面投影在顶视角下重合
+  const tn = clamp((cam.pitch - 0.95) / (TOP_PITCH - 0.95), 0, 1);
+  const K = 1 + (tn * tn * (3 - 2 * tn)) * 13;
+  const cp = Math.cos(cam.pitch), d = DIST * cam.zoom * K;
   camBase.set(
     target.x + d * cp * Math.cos(cam.yaw),
     target.y + d * cp * Math.sin(cam.yaw),
@@ -373,13 +387,20 @@ function placeCam() {
   );
   camera.position.copy(camBase);
   camera.lookAt(target);
+  const fov = 2 * Math.atan(Math.tan(BASE_FOV * Math.PI / 360) / K) * 180 / Math.PI;
+  const far = Math.max(120, d * 4);
+  if (Math.abs(camera.fov - fov) > 1e-4 || camera.far !== far) {
+    camera.fov = fov;
+    camera.far = far;
+    camera.updateProjectionMatrix();
+  }
 }
 
 /* 后 / 侧 / 顶 预设视角：缓动过渡 */
 const VIEW_PRESETS = {
   side: { yaw: 0, pitch: 0.26, zoom: 1 },
-  back: { yaw: -Math.PI / 2, pitch: 0.30, zoom: 1 },
-  top:  { yaw: 0, pitch: 1.34, zoom: 1 }
+  back: { yaw: -Math.PI / 2, pitch: 0.26, zoom: 1 },
+  top:  { yaw: 0, pitch: TOP_PITCH, zoom: 1 }
 };
 let camTween = null;
 function goView(name, btn) {
@@ -588,8 +609,15 @@ makeHeatTube(0.0085, 8, 0.95, false);
 
 /* ============ 地面投影：与空中拍头轨迹同形同色，颜色更浅，随播放进度同步点亮 ============ */
 const GROUND_Z = FLOOR + 0.004;
-const GROUND_CURVE = new THREE.CatmullRomCurve3(
-  H.map(p => new THREE.Vector3(p[0], p[1], GROUND_Z)), false, 'centripetal');
+// 直接取空中轨迹曲线的采样点压平到地面，保证顶视时与空中轨迹水平投影完全重合
+const GROUND_CURVE = (() => {
+  const pts = [];
+  for (let j = 0; j <= 420; j++) {
+    const p = HEAD_CURVE.getPointAt(j / 420);
+    pts.push(new THREE.Vector3(p.x, p.y, GROUND_Z));
+  }
+  return new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+})();
 const PALE = new THREE.Color(0xd9e6ec);
 const GROUND_MATS = [];
 function makeGroundHeat(radius, radial, baseAlpha, additive, pale) {
@@ -1100,7 +1128,7 @@ cv.addEventListener('pointermove', e => {
     camTween = null;
     document.querySelectorAll('.views button.on').forEach(b => b.classList.remove('on'));
     cam.yaw += (e.clientX - dragX) * 0.008;
-    cam.pitch = clamp(cam.pitch + (e.clientY - dragY) * 0.006, -0.2, 1.4);
+    cam.pitch = clamp(cam.pitch + (e.clientY - dragY) * 0.006, -0.2, TOP_PITCH);
     dragX = e.clientX; dragY = e.clientY;
     placeCam();
   } else if (pointers.size === 2) {
