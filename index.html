@@ -789,7 +789,7 @@
       </div>
       <div class="hm-stat">
         <div class="hm-ring" id="statFwd"><svg viewBox="0 0 64 64" aria-hidden="true"></svg><b id="vFwd" class="idle long">—</b></div>
-        <span>前挥起点</span>
+        <span>拉拍结束点</span>
       </div>
       <div class="hm-stat">
         <div class="hm-ring" id="statPos"><svg viewBox="0 0 64 64" aria-hidden="true"></svg><b>—</b></div>
@@ -4979,11 +4979,11 @@ function updateDiagnosis(w) {
     ftNum.textContent = "（影子期计算异常，不展示）";
   }
 
-  // 首页数值行（2026-12-04 定稿）：引拍/随挥只显示绝对转角，不评级；前挥起点=起点−T0（负值）
+  // 首页数值行（2026-12-04 定稿）：引拍/随挥只显示绝对转角，不评级；拉拍结束点=相对 T0 的负值（与轨迹页同口径）
   setVal(vBack, vol && Number.isFinite(vol.pre_deg) ? `${Math.round(vol.pre_deg)}°` : "—");
   setVal(vFollow, vol && Number.isFinite(vol.post_deg) ? `${Math.round(vol.post_deg)}°` : "—");
-  const lateV = w.meta && w.meta.late;
-  setVal(vFwd, lateV && Number.isFinite(lateV.fwd_ms) ? `−${Math.round(lateV.fwd_ms)} ms` : "—");
+  const beMs = backswingEndMsOf(w);
+  setVal(vFwd, Number.isFinite(beMs) ? `−${Math.round(Math.abs(beMs))} ms` : "—");
   setVal(vSweet, sweetTxt());
 
   // 引拍/随挥小圆表（设计稿同款渐变环）
@@ -8636,10 +8636,10 @@ function homeRender() {
     : face > 0 ? "拍面角·打开" : "拍面角·关闭");
   statRing($("statFace"), face, -30, 30);
 
-  const lateV = w && w.meta && w.meta.late;
-  const fwd = lateV && Number.isFinite(lateV.fwd_ms) ? lateV.fwd_ms : null;
-  statRing($("statFwd"), fwd == null ? null : Math.abs(fwd) / 1000, 0, .3);
-  if ($("vFwd")) $("vFwd").classList.toggle("good", fwd != null);
+  const beMs = backswingEndMsOf(w);
+  const beSec = Number.isFinite(beMs) ? Math.abs(beMs) / 1000 : null;
+  statRing($("statFwd"), beSec, 0, .5);
+  if ($("vFwd")) $("vFwd").classList.toggle("good", beSec != null);
   statRing($("statPos"), null, -15, 15);
   statRing($("statDist"), null, 40, 80);
 
@@ -9900,7 +9900,52 @@ function buildShot3DWorld(w) {
   const frameHitQc = !!((w.meta && w.meta.frame && w.meta.frame.hit) ||
                        (w.qc && w.qc.code === QC.FAIL_FRAME_HIT));
   out.hitType = frameHitQc ? "frame" : "sweet";
+  // 拉拍结束点：拍杆竖直分量最后一个显著峰值（与轨迹页同算法，首页/轨迹页共用）
+  out.beIndex = null;
+  out.beMs = null;
+  {
+    const n = out.t.length;
+    const zs = new Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1);
+      zs[i] = out.shaft[i][2] * 0.5 + out.shaft[a][2] * 0.25 + out.shaft[b][2] * 0.25;
+    }
+    const t0i = out.t.reduce((best, tv, i) => Math.abs(tv) < Math.abs(out.t[best]) ? i : best, 0);
+    let lo = 0;
+    while (lo < t0i && out.t[lo] < out.t[t0i] - 800) lo++;
+    let hi = t0i;
+    while (hi < n - 1 && out.t[hi] < out.t[t0i] - 60) hi++;
+    const dtf = n > 1 ? out.t[1] - out.t[0] : 16.7;
+    const span = Math.max(3, Math.round(250 / Math.max(8, dtf)));
+    let best = -1;
+    for (let k = Math.max(1, lo); k < Math.min(n - 1, hi); k++) {
+      if (zs[k] >= zs[k-1] && zs[k] >= zs[k+1]) {
+        let mn = zs[k];
+        for (let j = k + 1; j < Math.min(n, k + span); j++) mn = Math.min(mn, zs[j]);
+        if (zs[k] - mn > 0.05) best = k;
+      }
+    }
+    if (best < 0) {
+      let mz = -2;
+      for (let k = lo; k <= hi; k++) if (zs[k] > mz) { mz = zs[k]; best = k; }
+    }
+    if (best >= 0) { out.beIndex = best; out.beMs = out.t[best]; }
+  }
   return out.grip.length >= 12 ? out : null;
+}
+
+// 首页拉拍结束点（按窗口缓存，避免重复积分）
+const __beMsCache = new WeakMap();
+function backswingEndMsOf(w) {
+  if (!w) return null;
+  if (__beMsCache.has(w)) return __beMsCache.get(w);
+  let ms = null;
+  try {
+    const shot = buildShot3DWorld(w);
+    if (shot && Number.isFinite(shot.beMs)) ms = shot.beMs;
+  } catch (_) { ms = null; }
+  if (ms != null) __beMsCache.set(w, ms);
+  return ms;
 }
 
 function trajMount() {

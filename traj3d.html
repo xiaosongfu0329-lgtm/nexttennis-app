@@ -328,9 +328,11 @@ FWD_I = clamp(FWD_I, 0, N-1);
 const FWD_T = TT[FWD_I];
 $('fwdChip').textContent = '前挥 ' + (FWD_T >= 0 ? '+' : '') + (FWD_T / 1000).toFixed(2) + 's';
 
-// 拉拍结束 t_be：拍头高度的最后一个显著峰值（拉拍→降拍转折点）
+// 拉拍结束 t_be：拍杆竖直分量最后一个显著峰值（拉拍→降拍转折点）
 let BE_I = FWD_I;
-{
+if (Number.isFinite(s.beIndex)) {
+  BE_I = clamp(s.beIndex, 0, N - 1);
+} else {
   const zs = new Array(N);
   for (let i = 0; i < N; i++) {
     const a = Math.max(0, i - 1), b = Math.min(N - 1, i + 1);
