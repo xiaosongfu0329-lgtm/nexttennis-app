@@ -271,6 +271,22 @@ if (s.qwcMissing) {
 // T0：t 最接近 0 的帧
 const T0 = TT.reduce((best, t, i) => Math.abs(t) < Math.abs(TT[best]) ? i : best, 0);
 
+/* 朝向归一化：标准出球朝向时击球帧拍面法向 y<0、拍头向 +Y 前挥；
+   若该拍世界系整体转了 180°（法向 y>0 或拍头向 -Y 移动），
+   把位置与姿态整体绕 Z 轴转 180°，保证统一从球员右侧看：蓝点在左、橙点在右、出球向右 */
+(() => {
+  const n = NMF[T0];
+  const i0 = Math.max(0, T0 - 2), i1 = Math.min(N - 1, T0 + 2);
+  const vy = H[i1][1] - H[i0][1];
+  const needFlip = Math.abs(n[1]) > 0.05 ? n[1] > 0 : vy < 0;
+  if (!needFlip) return;
+  for (let i = 0; i < N; i++) {
+    for (const arr of [G[i], H[i], SHF[i], WDF[i], NMF[i]]) {
+      arr[0] = -arr[0]; arr[1] = -arr[1];
+    }
+  }
+})();
+
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const v3 = a => new THREE.Vector3(a[0], a[1], a[2]);
 const vlen = a => Math.hypot(a[0], a[1], a[2]);
