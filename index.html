@@ -9896,6 +9896,10 @@ function buildShot3DWorld(w) {
       out.fwdStartMs = out.t[best];
     }
   } catch (_) {}
+  // 击球音色：打框窗 -> frame（“铛”），其余 -> sweet（“嘭”）
+  const frameHitQc = !!((w.meta && w.meta.frame && w.meta.frame.hit) ||
+                       (w.qc && w.qc.code === QC.FAIL_FRAME_HIT));
+  out.hitType = frameHitQc ? "frame" : "sweet";
   return out.grip.length >= 12 ? out : null;
 }
 
