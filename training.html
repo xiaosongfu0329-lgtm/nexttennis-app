@@ -1350,6 +1350,12 @@ statRing($("statWhip"), null, 0, 100);
     if (Math.abs(a) <= 15) return a > 0 ? "略开" : "略闭";
     return a > 0 ? "打开" : "关闭";
   }
+  function faceSigned(v) {
+    const a = Number(v);
+    if (!Number.isFinite(a)) return "—";
+    const n = Math.round(a);
+    return (n > 0 ? "+" : "") + n + "°（" + faceKind(n) + "）";
+  }
   function loadBaselineRecord() {
     try {
       const b = JSON.parse(localStorage.getItem(BASELINE_KEY) || "null");
@@ -1405,7 +1411,7 @@ statRing($("statWhip"), null, 0, 100);
       ["均速 / 最快", (sp.avgSpeed ? Math.round(sp.avgSpeed) : "—") + " / " + (sp.maxSpeed ? Math.round(sp.maxSpeed) : "—") + " km/h"],
       ["早引拍中位", sp.msN ? Math.round(sp.earlyMs) + " ms" : "—"],
       ["甜区命中", sp.balls ? pct(sp.sweetRate) + "（" + sp.sweetN + "/" + sp.balls + "）" : "—"],
-      ["拍面中位|角|", sp.faceN ? Math.round(sp.faceAbsMedian) + "°" : "—"],
+      ["拍面中位（+开/-闭）", sp.faceN ? faceSigned(sp.faceMedian) : "—"],
       ["拍面分布", sp.faceN ? `方正 ${sp.faceCnt.square} · 打开 ${sp.faceCnt.open} · 关闭 ${sp.faceCnt.close}` : "—"]
     ]);
     h += '<div class="tr-rp-sec">本组明细</div>';
@@ -1502,6 +1508,7 @@ statRing($("statWhip"), null, 0, 100);
       sweetN, sweetRate: n ? sweetN / n : 0,
       faceN: faceArr.length,
       faceAbsMedian: faceArr.length ? median(faceArr.map(Math.abs)) : 0,
+      faceMedian: faceArr.length ? median(faceArr) : 0,
       faceRate: faceArr.length ? faceArr.filter(f => Math.abs(f) <= 15).length / faceArr.length : 0,
       faceCnt,
       preAvg: preArr.length ? avg(preArr) : null,
@@ -1520,7 +1527,7 @@ statRing($("statWhip"), null, 0, 100);
       playerName: state.playerName || "未署名", n: sp.balls,
       speedAvg: r1(sp.avgSpeed), speedMax: r1(sp.maxSpeed), earlyMs: r1(sp.earlyMs),
       sweetRate: Math.round(sp.sweetRate * 1000) / 1000,
-      faceAbsMedian: r1(sp.faceAbsMedian), faceRate: Math.round(sp.faceRate * 1000) / 1000,
+      faceAbsMedian: r1(sp.faceAbsMedian), faceMedian: r1(sp.faceMedian), faceRate: Math.round(sp.faceRate * 1000) / 1000,
       faceCnt: sp.faceCnt, preAvg: r1(sp.preAvg), postAvg: r1(sp.postAvg), whipAvg: r1(sp.whipAvg)
     };
     return { rec, summary: sp };
@@ -1537,7 +1544,7 @@ statRing($("statWhip"), null, 0, 100);
       if (btn) btn.textContent = state.baselineRecord ? "取消" : "建立基线";
     } else {
       const b = state.baselineRecord;
-      if (info) info.textContent = `${b.date || "—"} · ${b.playerName || "未署名"} ｜ 均速 ${Math.round(b.speedAvg || 0)} km/h · 早引拍 ${Math.round(b.earlyMs || 0)} ms · 甜区 ${Math.round((b.sweetRate || 0) * 100)}% · 拍面中位 ${Math.round(b.faceAbsMedian || 0)}°`;
+      if (info) info.textContent = `${b.date || "—"} · ${b.playerName || "未署名"} ｜ 均速 ${Math.round(b.speedAvg || 0)} km/h · 早引拍 ${Math.round(b.earlyMs || 0)} ms · 甜区 ${Math.round((b.sweetRate || 0) * 100)}% · 拍面中位 ${b.faceMedian != null ? faceSigned(b.faceMedian) : "|角| " + Math.round(b.faceAbsMedian || 0) + "°"}`;
       if (btn) btn.textContent = "重建基线";
     }
     const infoEl = $("trBaseInfo");
@@ -1568,7 +1575,7 @@ statRing($("statWhip"), null, 0, 100);
       <div class="tr-rp-row"><span>均速</span><span>${Math.round(rec.speedAvg)} km/h</span></div>
       <div class="tr-rp-row"><span>早引拍中位</span><span>${Math.round(rec.earlyMs)} ms（目标 ≥ ${state.targets.early.value} ms）</span></div>
       <div class="tr-rp-row"><span>甜区命中率</span><span>${pct(rec.sweetRate)}</span></div>
-      <div class="tr-rp-row"><span>拍面 |角| 中位</span><span>${Math.round(rec.faceAbsMedian)}°（方正 ${rec.faceCnt.square} / 打开 ${rec.faceCnt.open} / 关闭 ${rec.faceCnt.close}）</span></div>`;
+      <div class="tr-rp-row"><span>拍面中位（+开/-闭）</span><span>${faceSigned(rec.faceMedian != null ? rec.faceMedian : rec.faceAbsMedian)}（方正 ${rec.faceCnt.square} / 打开 ${rec.faceCnt.open} / 关闭 ${rec.faceCnt.close}）</span></div>`;
     openTrModal(`基线已建立 · ${rec.date} · ${rec.playerName}`, body,
       `<button type="button" data-act="close">知道了</button>`);
     return true;
@@ -1589,7 +1596,7 @@ statRing($("statWhip"), null, 0, 100);
       ["内容", bits.join(" · ")],
       ["早引拍中位", g.msN ? Math.round(g.earlyMs) + " ms" : "—"],
       ["甜区命中", g.balls ? pct(g.sweetRate) + "（" + g.sweetN + "/" + g.balls + "）" : "—"],
-      ["拍面", g.faceN ? `中位 ${Math.round(g.faceAbsMedian)}° · 方正 ${g.faceCnt.square} / 打开 ${g.faceCnt.open} / 关闭 ${g.faceCnt.close}` : "—"],
+      ["拍面", g.faceN ? `中位 ${faceSigned(g.faceMedian != null ? g.faceMedian : g.faceAbsMedian)} · 方正 ${g.faceCnt.square} / 打开 ${g.faceCnt.open} / 关闭 ${g.faceCnt.close}` : "—"],
       ["达标", g.judgedN ? `${g.okN}/${g.judgedN}（${g.rate}%）` : "基线/打墙组不判定"],
       ["引拍 / 随挥 / 甩鞭", `${g.preAvg != null ? Math.round(g.preAvg) + "°" : "—"} / ${g.postAvg != null ? Math.round(g.postAvg) + "°" : "—"} / ${g.whipAvg != null ? Math.round(g.whipAvg) : "—"}`]
     ];
@@ -1628,13 +1635,13 @@ statRing($("statWhip"), null, 0, 100);
       <div class="tr-rp-row"><span>日期</span><span>${rec.date}</span></div>
       <div class="tr-rp-row"><span>姓名</span><span>${rec.playerName}</span></div>
       <div class="tr-rp-row"><span>组数 / 总球数</span><span>${rec.groups.length} 组 · ${o.balls} 球</span></div>
-      <div class="tr-rp-row"><span>个人基线</span><span>${b ? `${b.date} · ${b.playerName}（均速 ${Math.round(b.speedAvg || 0)} km/h · 早引拍 ${Math.round(b.earlyMs || 0)} ms · 甜区 ${Math.round((b.sweetRate || 0) * 100)}% · 拍面 ${Math.round(b.faceAbsMedian || 0)}°）` : "未建立"}</span></div>`;
+      <div class="tr-rp-row"><span>个人基线</span><span>${b ? `${b.date} · ${b.playerName}（均速 ${Math.round(b.speedAvg || 0)} km/h · 早引拍 ${Math.round(b.earlyMs || 0)} ms · 甜区 ${Math.round((b.sweetRate || 0) * 100)}% · 拍面 ${b.faceMedian != null ? faceSigned(b.faceMedian) : "|角| " + Math.round(b.faceAbsMedian || 0) + "°"}）` : "未建立"}</span></div>`;
     h += '<div class="tr-rp-sec">全天汇总</div>' + kpiGrid([
       ["总有效球", o.balls + " 球"],
       ["均速 / 最快", (o.avgSpeed ? Math.round(o.avgSpeed) : "—") + " / " + (o.maxSpeed ? Math.round(o.maxSpeed) : "—") + " km/h"],
       ["早引拍中位", o.msN ? Math.round(o.earlyMs) + " ms" : "—"],
       ["甜区命中率", o.balls ? pct(o.sweetRate) + "（" + o.sweetN + "/" + o.balls + "）" : "—"],
-      ["拍面 |角| 中位", o.faceN ? Math.round(o.faceAbsMedian) + "°" : "—"],
+      ["拍面中位（+开/-闭）", o.faceN ? faceSigned(o.faceMedian) : "—"],
       ["拍面分布", o.faceN ? `方正 ${o.faceCnt.square} · 打开 ${o.faceCnt.open} · 关闭 ${o.faceCnt.close}` : "—"]
     ]);
     h += `<div class="tr-rp-row"><span>拍面稳定率（|角| ≤ 15°）</span><span>${o.faceN ? pct(o.faceRate) : "—"}</span></div>
@@ -2227,7 +2234,8 @@ statRing($("statWhip"), null, 0, 100);
         } else if (base && p.id === "sweet") {
           cmp.innerHTML = "基线命中 <b>" + Math.round(base.sweetRate * 100) + "%</b>";
         } else if (base && p.id === "face") {
-          cmp.innerHTML = "基线中位 <b>" + Math.round(base.faceAbsMedian) + "°</b>";
+          const bfm = state.baselineRecord && state.baselineRecord.faceMedian;
+          cmp.innerHTML = "基线中位 <b>" + (bfm != null ? faceSigned(bfm) : Math.round(base.faceAbsMedian) + "°") + "</b>";
         } else {
           cmp.textContent = "对比基线 —";
         }

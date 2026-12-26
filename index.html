@@ -4999,9 +4999,9 @@ function updateDiagnosis(w) {
   const faceEl = $("faceChip"), tellF = $("tellFace");
   const faceOk = fdeg != null && Number.isFinite(fdeg);
   if (faceEl) {
-    const a = faceOk ? Math.abs(fdeg) : 0;
+    const fn = faceOk ? Math.round(fdeg) : 0;
     faceEl.textContent = faceOk
-      ? `击球点拍面 ${Math.abs(a) <= 3 ? "方正" : (fdeg > 0 ? "打开" : "关闭")} ${a.toFixed(0)}°`
+      ? `击球点拍面 ${Math.abs(fn) <= 5 ? "方正" : (fn > 0 ? "打开" : "关闭")} ${fn > 0 ? "+" : ""}${fn}°`
       : "击球点拍面 —";
     faceEl.classList.toggle("open", faceOk && fdeg > 15);
   }
@@ -8603,7 +8603,12 @@ function homeRender() {
   if (trBase) {
     const nm = String(trBase.playerName || "").slice(0, 6);
     homeSet("baseSpeed", `基线 ${Math.round(trBaseSpeed || 0)} · ${nm} ${trBase.dateShort || ""}`.trim());
-    if (baseEl) baseEl.title = `个人基线 · ${trBase.date || ""} · ${trBase.playerName || "未署名"}｜均速 ${Math.round(trBaseSpeed || 0)} km/h · 早引拍 ${Math.round(trBase.earlyMs || 0)} ms · 甜区 ${Math.round((trBase.sweetRate || 0) * 100)}% · 拍面中位 ${Math.round(trBase.faceAbsMedian || 0)}°`;
+    if (baseEl) {
+      const fDesc = trBase.faceMedian != null && Number.isFinite(Number(trBase.faceMedian))
+        ? (() => { const fn = Math.round(Number(trBase.faceMedian)); return (fn > 0 ? "+" : "") + fn + "°（" + (Math.abs(fn) <= 5 ? "方正" : (fn > 0 ? "打开" : "关闭")) + "）"; })()
+        : "|角| " + Math.round(trBase.faceAbsMedian || 0) + "°";
+      baseEl.title = `个人基线 · ${trBase.date || ""} · ${trBase.playerName || "未署名"}｜均速 ${Math.round(trBaseSpeed || 0)} km/h · 早引拍 ${Math.round(trBase.earlyMs || 0)} ms · 甜区 ${Math.round((trBase.sweetRate || 0) * 100)}% · 拍面中位 ${fDesc}`;
+    }
   } else {
     homeSet("baseSpeed", base ? `基线均速 ${Math.round(base)} km/h` : "基线均速 —");
     if (baseEl) baseEl.title = "";
@@ -9816,25 +9821,67 @@ function trajGripFlipped(w) {
   return flip;
 }
 
-function faceDegCourtAt(w, idx) {
+// 全窗姿态修正：qfix → 板级 → 握法 → 半球对齐 → SFLP 跳变缝合（与 analysis/sflp_quat.stitch_quat 同算法）
+// SFLP game 模式 q_x≡0，过 ±90° 偏航时会跳到另一解；不缝合会让 T0 拍面法向/轨迹整段跑偏
+const __trajQseqCache = new WeakMap();
+function trajCorrectedQuats(w) {
   if (!w || !w.meta || !w.meta.quat) return null;
-  const qr = quatRawAtIdx(w, idx);
-  if (!qr) return null;
+  if (__trajQseqCache.has(w)) return __trajQseqCache.get(w);
+  const qraw = w.meta.quat, NQ = PROTO.QUAT.count;
+  const dev = String(w.meta.deviceName || w.meta.device_name || w.meta.dev
+    || (($("devName") || {}).textContent || ""));
+  const is02 = dev.indexOf("Sensor_02") >= 0;
+  const gripFlip = trajGripFlipped(w);
   let qfix;
   try {
     qfix = __trajQfixCache.get(w);
     if (!qfix) { qfix = trajWorldQFix(w); __trajQfixCache.set(w, qfix); }
     if (!qfix) qfix = [1, 0, 0, 0];
   } catch (_) { qfix = [1, 0, 0, 0]; }
-  let q = quatMul(qfix, qr);
-  const dev = String(w.meta.deviceName || w.meta.device_name || w.meta.dev
-    || (($("devName") || {}).textContent || ""));
-  if (dev.indexOf("Sensor_02") >= 0) q = quatMul(q, [0, 1, 0, 0]);
-  if (trajGripFlipped(w)) q = quatMul(q, [0, 0, 0, 1]);
-  const qwc0 = w.meta.q_wc
-    || (w.meta.court_cal && w.meta.court_cal.q_wc)
-    || (typeof COURT === "object" && COURT && COURT.q) || null;
-  if (qwc0 && qwc0.length === 4) q = quatMul(quatConj(qwc0), q);
+  const qs = new Array(NQ);
+  for (let k = 0; k < NQ; k++) {
+    let q = quatMul(qfix, [qraw[k*4], qraw[k*4+1], qraw[k*4+2], qraw[k*4+3]]);
+    if (is02) q = quatMul(q, [0, 1, 0, 0]);
+    if (gripFlip) q = quatMul(q, [0, 0, 0, 1]);
+    qs[k] = q;
+  }
+  // 常符号半球对齐
+  for (let k = 1; k < NQ; k++) {
+    const a = qs[k-1], b = qs[k];
+    if (a[0]*b[0] + a[1]*b[1] + a[2]*b[2] + a[3]*b[3] < 0) qs[k] = [-b[0], -b[1], -b[2], -b[3]];
+  }
+  // SFLP 跳变缝合（相邻角距 >30° 时右乘反偏移补到后续）
+  for (let k = 0; k < NQ - 1; k++) {
+    const a = qs[k], b = qs[k+1];
+    let d = Math.abs(a[0]*b[0] + a[1]*b[1] + a[2]*b[2] + a[3]*b[3]);
+    d = Math.max(-1, Math.min(1, d));
+    const ang = 2 * Math.acos(d) * 180 / Math.PI;
+    if (ang > 30) {
+      const qoff = quatMul(b, quatConj(a));
+      const qinv = quatConj(qoff);
+      for (let i = k + 1; i < NQ; i++) qs[i] = quatMul(qinv, qs[i]);
+    }
+  }
+  __trajQseqCache.set(w, qs);
+  return qs;
+}
+function trajSampleQ(w, idx) {
+  const qs = trajCorrectedQuats(w);
+  if (!qs || idx == null) return null;
+  const N = PROTO.QUAT.count;
+  const i = Math.max(0, Math.min(PROTO.WINDOW.samples - 1, idx));
+  const k0 = Math.min(quatKForIdx(i), N - 1);
+  const i0 = idxForQuatK(k0);
+  if (i <= i0 || k0 >= N - 1) return qs[k0];
+  const k1 = k0 + 1;
+  const i1 = idxForQuatK(k1);
+  return slerp(qs[k0], qs[k1], i1 > i0 ? (i - i0) / (i1 - i0) : 0);
+}
+function faceDegCourtAt(w, idx) {
+  if (!w || !w.meta || !w.meta.quat) return null;
+  const q = trajSampleQ(w, idx);
+  if (!q) return null;
+  // 拍面角由重力锁定（qfix 已对齐世界 Z），不叠加球场偏航 q_wc；与 SFLP face_open_deg 完全同源
   const f = rotateVecByQuat(q, [0, 1, 0]);
   return Math.asin(Math.max(-1, Math.min(1, f[2]))) * 180 / Math.PI;
 }
@@ -9852,20 +9899,8 @@ function buildShot3DWorld(w) {
     || (($("devName") || {}).textContent || ""));
   const is02 = dev.indexOf("Sensor_02") >= 0;
   const gripFlip = trajGripFlipped(w);
-  const qfix = trajWorldQFix(w);
-
-  // qs = q_fix ⊗ q_raw（02 板再右乘绕 X 180°；握拍翻转再右乘绕 Z 180°），并做半球缝合
-  const qs = new Array(NQ);
-  for (let k = 0; k < NQ; k++) {
-    let q = quatMul(qfix, [qraw[k*4], qraw[k*4+1], qraw[k*4+2], qraw[k*4+3]]);
-    if (is02) q = quatMul(q, [0, 1, 0, 0]);
-    if (gripFlip) q = quatMul(q, [0, 0, 0, 1]);
-    qs[k] = q;
-  }
-  for (let k = 1; k < NQ; k++) {
-    const a = qs[k-1], b = qs[k];
-    if (a[0]*b[0] + a[1]*b[1] + a[2]*b[2] + a[3]*b[3] < 0) qs[k] = [-b[0], -b[1], -b[2], -b[3]];
-  }
+  // 全窗姿态与拍面角同源：qfix → 板级 → 握法 → 半球对齐 → SFLP 跳变缝合
+  const qs = trajCorrectedQuats(w);
 
   // 球场朝向：meta.q_wc > meta.court_cal.q_wc > 本机 COURT.q；缺失则回退单位阵
   const qwc0 = w.meta.q_wc
@@ -10117,7 +10152,7 @@ function openTraining() {
   const ov = $("trainingOverlay"), fr = $("trainingFrame");
   if (!ov || !fr) return;
   const src = fr.getAttribute("src");
-  if (!src || src === "about:blank") fr.src = "training.html?embed=1&v=20261226a";
+  if (!src || src === "about:blank") fr.src = "training.html?embed=1&v=20261226b";
   ov.hidden = false;
   trainingWallMode = false;
   trainingMode = "action";

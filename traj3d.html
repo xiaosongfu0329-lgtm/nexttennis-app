@@ -271,15 +271,16 @@ if (s.qwcMissing) {
 // T0：t 最接近 0 的帧
 const T0 = TT.reduce((best, t, i) => Math.abs(t) < Math.abs(TT[best]) ? i : best, 0);
 
-/* 朝向归一化：用击球前后拍头的 Y 向速度判断——标准朝向时拍头向 +Y 前挥；
-   握拍翻转 180° 只会让拍面法向在面内翻转，不改变拍头前进方向，不能用拍面法向判断。
-   若拍头在 T0 附近向 -Y 移动（该拍世界系整体转了 180°），
-   把位置与姿态整体绕 Z 轴转 180°，保证统一从球员右侧看：蓝点在左、橙点在右、出球向右 */
+/* 朝向保护（仅救偏，不随意旋转）：
+   缺省/侧视统一是从球员右侧看的正侧面——蓝点（前挥起点）必须在左、橙点（击球点）在右。
+   只有蓝点实际跑到橙点右侧（数据世界系真的反了 180°）时才整体归正；
+   正常数据一律不动，不再按速度/法向等易受单拍影响的量触发旋转。 */
 (() => {
-  const i0 = Math.max(0, T0 - 2), i1 = Math.min(N - 1, T0 + 2);
-  const vy = H[i1][1] - H[i0][1];
-  const needFlip = vy < 0;
-  if (!needFlip) return;
+  const fi = Number.isFinite(s.fwdStartIndex) ? Math.max(0, Math.min(N - 1, Math.round(s.fwdStartIndex))) : null;
+  if (fi == null) return;
+  const blueY = H[fi][1];
+  const orangeY = G[T0][1] + SHF[T0][1] * 0.555;   // 击球甜点（橙点）的 Y 坐标
+  if (blueY <= orangeY + 0.02) return;              // 已经蓝左橙右：保持原样
   for (let i = 0; i < N; i++) {
     for (const arr of [G[i], H[i], SHF[i], WDF[i], NMF[i]]) {
       arr[0] = -arr[0]; arr[1] = -arr[1];
