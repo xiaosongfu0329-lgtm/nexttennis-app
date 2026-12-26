@@ -8538,6 +8538,12 @@ function homeBaseSpeed(s, db) {
   }
   return n ? sum / n : null;
 }
+function trainingBaselineLoad() {
+  try {
+    const b = JSON.parse(localStorage.getItem("nt_training_baseline_v1") || "null");
+    return b && typeof b === "object" ? b : null;
+  } catch (_) { return null; }
+}
 function homeGroupNo(s, db) {
   const today = fmtDay(s.ts);
   const n = db.sessions.filter(r => fmtDay(r.ts) === today && r.tag !== s.tag).length;
@@ -8589,8 +8595,19 @@ function homeRender() {
   // 连续 / 基线 / 组号
   const days = homeStreakDays(s);
   homeSet("streakDays", days ? `连续 ${days} 天` : "连续 — 天");
-  const base = homeBaseSpeed(s, db);
-  homeSet("baseSpeed", base ? `基线均速 ${Math.round(base)} km/h` : "基线均速 —");
+  const trBase = trainingBaselineLoad();
+  const trBaseSpeed = trBase && Number.isFinite(Number(trBase.speedAvg)) ? Number(trBase.speedAvg) : null;
+  let base = homeBaseSpeed(s, db);
+  if (trBaseSpeed != null) base = trBaseSpeed;
+  const baseEl = $("baseSpeed");
+  if (trBase) {
+    const nm = String(trBase.playerName || "").slice(0, 6);
+    homeSet("baseSpeed", `基线 ${Math.round(trBaseSpeed || 0)} · ${nm} ${trBase.dateShort || ""}`.trim());
+    if (baseEl) baseEl.title = `个人基线 · ${trBase.date || ""} · ${trBase.playerName || "未署名"}｜均速 ${Math.round(trBaseSpeed || 0)} km/h · 早引拍 ${Math.round(trBase.earlyMs || 0)} ms · 甜区 ${Math.round((trBase.sweetRate || 0) * 100)}% · 拍面中位 ${Math.round(trBase.faceAbsMedian || 0)}°`;
+  } else {
+    homeSet("baseSpeed", base ? `基线均速 ${Math.round(base)} km/h` : "基线均速 —");
+    if (baseEl) baseEl.title = "";
+  }
   homeSet("groupNo", `第 ${homeGroupNo(s, db)} 组 · 发球机`);
 
   // 本组进度
@@ -9770,6 +9787,35 @@ function quatRawAtIdx(w, idx) {
 
 // 与轨迹页同链路：qraw → qfix → 02 板修正 → q_wc → 球场系拍面仰角（有符号）
 const __trajQfixCache = new WeakMap();
+// 逐拍握法翻转 180° 判定（与 analysis/axis_fix.py 一致：Gx@-20ms > 0）
+// 握拍翻转时拍面法向绕拍柄转 180°，不修正会把“打开/关闭”符号判反
+const __trajGripCache = new WeakMap();
+function trajTimeAtIdx(i) {
+  return i <= 137 ? -56 / 960 - (137 - i) / 120
+       : i <= 347 ? (i - 186) / 960
+       : 165.5 / 960 + (i - 348) / 120;
+}
+function trajGripFlipped(w) {
+  if (!w) return false;
+  if (__trajGripCache.has(w)) return __trajGripCache.get(w);
+  let flip = false;
+  try {
+    const g = w.data && w.data[3];       // Gx (rad/s)，符号与 °/s 一致
+    if (g && g.length > 1) {
+      const ns = g.length;
+      let i = 0;
+      while (i < ns - 2 && trajTimeAtIdx(i + 1) < -0.02) i++;
+      const i1 = Math.min(ns - 1, i + 1);
+      const ta = trajTimeAtIdx(i), tb = trajTimeAtIdx(i1);
+      const f = tb !== ta ? Math.max(0, Math.min(1, (-0.02 - ta) / (tb - ta))) : 0;
+      const gx = g[i] + (g[i1] - g[i]) * f;
+      flip = gx > 0;
+    }
+  } catch (_) { flip = false; }
+  __trajGripCache.set(w, flip);
+  return flip;
+}
+
 function faceDegCourtAt(w, idx) {
   if (!w || !w.meta || !w.meta.quat) return null;
   const qr = quatRawAtIdx(w, idx);
@@ -9784,6 +9830,7 @@ function faceDegCourtAt(w, idx) {
   const dev = String(w.meta.deviceName || w.meta.device_name || w.meta.dev
     || (($("devName") || {}).textContent || ""));
   if (dev.indexOf("Sensor_02") >= 0) q = quatMul(q, [0, 1, 0, 0]);
+  if (trajGripFlipped(w)) q = quatMul(q, [0, 0, 0, 1]);
   const qwc0 = w.meta.q_wc
     || (w.meta.court_cal && w.meta.court_cal.q_wc)
     || (typeof COURT === "object" && COURT && COURT.q) || null;
@@ -9804,13 +9851,15 @@ function buildShot3DWorld(w) {
   const dev = String(w.meta.deviceName || w.meta.device_name || w.meta.dev
     || (($("devName") || {}).textContent || ""));
   const is02 = dev.indexOf("Sensor_02") >= 0;
+  const gripFlip = trajGripFlipped(w);
   const qfix = trajWorldQFix(w);
 
-  // qs = q_fix ⊗ q_raw（02 板再右乘绕 X 180°），并做半球缝合
+  // qs = q_fix ⊗ q_raw（02 板再右乘绕 X 180°；握拍翻转再右乘绕 Z 180°），并做半球缝合
   const qs = new Array(NQ);
   for (let k = 0; k < NQ; k++) {
     let q = quatMul(qfix, [qraw[k*4], qraw[k*4+1], qraw[k*4+2], qraw[k*4+3]]);
     if (is02) q = quatMul(q, [0, 1, 0, 0]);
+    if (gripFlip) q = quatMul(q, [0, 0, 0, 1]);
     qs[k] = q;
   }
   for (let k = 1; k < NQ; k++) {
@@ -9840,8 +9889,8 @@ function buildShot3DWorld(w) {
     }
     const qwi = quatMul(qwcInv, qq);
     qw[i] = qwi;
-    const ax = w.data[0][i];
-    const ay = w.data[1][i] * (is02 ? -1 : 1);
+    const ax = w.data[0][i] * (gripFlip ? -1 : 1);
+    const ay = w.data[1][i] * (is02 ? -1 : 1) * (gripFlip ? -1 : 1);
     const az = w.data[2][i] * (is02 ? -1 : 1);
     const v = rotateVecByQuat(qwi, [ax, ay, az]);
     aw[i] = [v[0] * G, v[1] * G, v[2] * G - G];
@@ -10030,11 +10079,15 @@ function postTraining(message) {
 function trainingConnPayload() {
   let ci = { connected: false, pct: null };
   try { ci = homeConnInfo(); } catch (_) {}
+  let pi = { name: "" };
+  try { pi = homePlayerInfo(); } catch (_) {}
   return {
     type: "conn",
     connected: !!ci.connected,
     pct: ci.pct,
     build: "20261220m",
+    playerName: pi.name || "",
+    playerMeta: (($("pMeta") || {}).textContent || ""),
     via: "parent",
     err: window.__ntOnWinErr || "",
     at: Date.now()
@@ -10064,7 +10117,7 @@ function openTraining() {
   const ov = $("trainingOverlay"), fr = $("trainingFrame");
   if (!ov || !fr) return;
   const src = fr.getAttribute("src");
-  if (!src || src === "about:blank") fr.src = "training.html?embed=1&v=20261220m";
+  if (!src || src === "about:blank") fr.src = "training.html?embed=1&v=20261226a";
   ov.hidden = false;
   trainingWallMode = false;
   trainingMode = "action";
@@ -10078,6 +10131,7 @@ function closeTraining() {
   postTraining({ type: "training-hidden" });
   const ov = $("trainingOverlay");
   if (ov) ov.hidden = true;
+  try { homeRender(); } catch (_) {}
 }
 function postTrainingShotFromWindow(w, meta, res, frameHit) {
   if (!meta) return;
@@ -10131,6 +10185,9 @@ window.addEventListener("message", (e) => {
   else if (d.type === "training-voice") {
     const t = String(d.text || "").slice(0, 40);
     if (t) { try { audio.speak(t); } catch (_) {} }
+  }
+  else if (d.type === "training-baseline") {
+    try { homeRender(); } catch (_) {}
   }
 });
 setInterval(postTrainingConn, 2000);
