@@ -1,5 +1,5 @@
 // Nexttennis V101 Service Worker — app shell cache for offline PWA
-const CACHE = "nexttennis-v104";  // v104：版本号标识更新（APP B165 / 训练页 v20261227a 动态显示）
+const CACHE = "nexttennis-v106";  // v106：拍面法向统一朝前（+Z=打开），修复训练页/轨迹页拍面角符号相反
 const SHELL = [
   "./",
   "./index.html",

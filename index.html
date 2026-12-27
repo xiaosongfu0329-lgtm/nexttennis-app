@@ -1340,7 +1340,7 @@
 // B162：修打框图标不亮——固件 FRAME_HIT 使 QC=FAIL_FRAME_HIT，被当成"非有效窗"整窗作废。
 //   新增 isQcUsable（打框窗展示有效），打框窗只屏蔽球速，图标/识别项/连击不中断。
 // B163：三段扇面改为按动作相位切分（累计竖直轴转角的极值），fan 改为全程 0..末 且等于三段之和。
-const APP_BUILD = "APP-Step5-B165-20261227";
+const APP_BUILD = "APP-Step5-B167-20261227";
 // B127 说明：①方案 A——volTier 口径 A 用 post_deg 个人基线判随挥「偏小/正常/偏大」（原 post_tier 恒 null）；
 //   vol 基线存储 v2 {正手:{pre:[],post:[]}}（volLoadBase 兼容 v1：旧数字全归 pre，post 冷启动）；
 //   volCheckCue 改为引拍或随挥任一「偏小」计入（同侧 8 窗 ≥3 次触发，冷却 5 窗）；ftNum 数值行加随挥基线。
@@ -4993,8 +4993,8 @@ function updateDiagnosis(w) {
   // 拍面角（T0 开合角，0=竖直，+90=水平；草案只展示不开阈值判决）
   let fdeg = null;
   try {
-    const t0i = Number.isFinite(w.meta.t0Index) ? w.meta.t0Index : 186;
-    fdeg = faceDegCourtAt(w, t0i);
+    // 与轨迹页 T0（t=0，固件 relocateT0 已对齐到 idx186）严格同点；不再用低 g 回填后的 findT0Index
+    fdeg = faceDegCourtAt(w, PROTO.WINDOW.T0_INDEX);
   } catch (_) { fdeg = null; }
   const faceEl = $("faceChip"), tellF = $("tellFace");
   const faceOk = fdeg != null && Number.isFinite(fdeg);
@@ -8643,8 +8643,8 @@ function homeRender() {
   let fdeg = null;
   try {
     if (w && w.meta) {
-      const t0i = Number.isFinite(w.meta.t0Index) ? w.meta.t0Index : 186;
-      fdeg = faceDegCourtAt(w, t0i);
+      // 与轨迹页 T0（idx186）同一点，避免低 g 回填导致 T0 偏移时拍面角与轨迹页不一致
+      fdeg = faceDegCourtAt(w, PROTO.WINDOW.T0_INDEX);
     }
   } catch (_) { fdeg = null; }
   const face = fdeg != null && Number.isFinite(fdeg) ? fdeg : null;
@@ -9877,13 +9877,40 @@ function trajSampleQ(w, idx) {
   const i1 = idxForQuatK(k1);
   return slerp(qs[k0], qs[k1], i1 > i0 ? (i - i0) / (i1 - i0) : 0);
 }
+// 拍面法向朝向判定：以击球点 T0 的法向水平分量朝前（球场 +Y）为准。
+// 传感器 +Y 可能是拍面背面（不同板/握法/固件轴向），背面朝前时打开/关闭符号会整体反掉；
+// 统一翻转法向（同时翻转面内横轴，绕拍柄 180°），保证 +Z = 拍面向上打开。
+const __trajNormFlipCache = new WeakMap();
+function trajNormalForwardSign(w) {
+  if (!w) return 1;
+  if (__trajNormFlipCache.has(w)) return __trajNormFlipCache.get(w);
+  let s = 1;
+  try {
+    let q = trajSampleQ(w, PROTO.WINDOW.T0_INDEX);
+    if (q) {
+      const qwc0 = w.meta.q_wc
+        || (w.meta.court_cal && w.meta.court_cal.q_wc)
+        || (typeof COURT === "object" && COURT && COURT.q) || null;
+      if (qwc0 && qwc0.length === 4) q = quatMul(quatConj(qwc0), q);
+      const n = rotateVecByQuat(q, [0, 1, 0]);
+      if (n[1] < 0) s = -1;
+    }
+  } catch (_) { s = 1; }
+  __trajNormFlipCache.set(w, s);
+  return s;
+}
 function faceDegCourtAt(w, idx) {
   if (!w || !w.meta || !w.meta.quat) return null;
-  const q = trajSampleQ(w, idx);
+  let q = trajSampleQ(w, idx);
   if (!q) return null;
-  // 拍面角由重力锁定（qfix 已对齐世界 Z），不叠加球场偏航 q_wc；与 SFLP face_open_deg 完全同源
+  // 与轨迹页 NMF 完全同链路：先按球场朝向 q_wc 逆旋转，再取拍面法向的 Z 分量（有符号）
+  const qwc0 = w.meta.q_wc
+    || (w.meta.court_cal && w.meta.court_cal.q_wc)
+    || (typeof COURT === "object" && COURT && COURT.q) || null;
+  if (qwc0 && qwc0.length === 4) q = quatMul(quatConj(qwc0), q);
   const f = rotateVecByQuat(q, [0, 1, 0]);
-  return Math.asin(Math.max(-1, Math.min(1, f[2]))) * 180 / Math.PI;
+  const sg = trajNormalForwardSign(w);
+  return Math.asin(Math.max(-1, Math.min(1, f[2] * sg))) * 180 / Math.PI;
 }
 
 // 每窗 396 样本 → 世界系握点/拍头/拍杆/拍面横轴/法向（step=2，198 帧）
@@ -9962,6 +9989,15 @@ function buildShot3DWorld(w) {
     out.normal.push(nm);
     out.t.push(Math.round(t[i] * 10000) / 10);   // ms，精确到 0.1ms
   }
+  // 法向朝向统一：若 T0 处拍面法向水平朝后，整拍翻转法向与面内横轴（绕拍柄 180°），
+  // 与 faceDegCourtAt 的有符号拍面角保持完全一致（+Z = 打开）
+  if (trajNormalForwardSign(w) < 0) {
+    for (let k = 0; k < out.normal.length; k++) {
+      out.normal[k] = out.normal[k].map(v => -v);
+      out.width[k] = out.width[k].map(v => -v);
+    }
+  }
+
   // 前挥起点：QM.phase 的换向点 kMin，映射到轨迹采样点
   out.fwdStartIndex = null;
   out.fwdStartMs = null;
@@ -10177,8 +10213,8 @@ function postTrainingShotFromWindow(w, meta, res, frameHit) {
   if (!(isQcOk(res.code, meta) || frameHit)) { tdiag("qc"); return; }
   let face = null;
   try {
-    const t0i = Number.isFinite(meta.t0Index) ? meta.t0Index : 186;
-    const f = faceDegCourtAt(w, t0i);
+    // 训练页拍面与轨迹页 T0 同点（idx186），保证两边看到同一个打开/关闭符号
+    const f = faceDegCourtAt(w, PROTO.WINDOW.T0_INDEX);
     if (f != null && Number.isFinite(f)) face = Math.round(f);
   } catch (_) {}
   const vol = meta.vol || {};
