@@ -1,5 +1,5 @@
 // Nexttennis V101 Service Worker — app shell cache for offline PWA
-const CACHE = "nexttennis-v103";  // v103：拍面角 SFLP 跳变缝合 + 去球场偏航 + 有符号中位显示；轨迹朝向仅按蓝左橙右救偏
+const CACHE = "nexttennis-v104";  // v104：版本号标识更新（APP B165 / 训练页 v20261227a 动态显示）
 const SHELL = [
   "./",
   "./index.html",
@@ -20,6 +20,7 @@ const SHELL = [
   "./training.html?embed=1&v=20261220m",
   "./training.html?embed=1&v=20261226a",
   "./training.html?embed=1&v=20261226b",
+  "./training.html?embed=1&v=20261227a",
   "./racket_model.js",
   "./vendor/three.min.js",
   "./vendor/GLTFLoader.js",

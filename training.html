@@ -804,7 +804,7 @@
       <button class="tr-mode on" id="modeTrain" type="button">动作训练</button>
       <button class="tr-mode" id="modeWall" type="button">打墙训练</button>
     </div>
-    <div class="tr-bridge" id="bridgeBar"><i></i><span id="bridgeTx">检查中…</span><em id="bridgeVer">v20261220k</em></div>
+    <div class="tr-bridge" id="bridgeBar"><i></i><span id="bridgeTx">检查中…</span><em id="bridgeVer">v20261227a</em></div>
     <!-- 渐变定义（三圆表共用） -->
     <svg width="0" height="0" style="position:absolute" aria-hidden="true">
       <defs>
@@ -1126,6 +1126,13 @@
 </section>
 <script>
 const $ = id => document.getElementById(id);
+// 训练页版本号跟随 iframe 的 ?v= 参数，避免静态标签停在旧版本
+(() => {
+  const el = $("bridgeVer");
+  if (!el) return;
+  const v = new URLSearchParams(location.search).get("v");
+  if (v) el.textContent = "v" + v;
+})();
 
 function hmPolar(c, deg, r) {
   const a = deg * Math.PI / 180;
