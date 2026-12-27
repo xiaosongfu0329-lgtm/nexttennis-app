@@ -1,5 +1,5 @@
 // Nexttennis V101 Service Worker — app shell cache for offline PWA
-const CACHE = "nexttennis-v106";  // v106：拍面法向统一朝前（+Z=打开），修复训练页/轨迹页拍面角符号相反
+const CACHE = "nexttennis-v107";  // v107：轨迹页新增击球瞬间运动矢量仰角与拍面相对挥拍夹角
 const SHELL = [
   "./",
   "./index.html",
