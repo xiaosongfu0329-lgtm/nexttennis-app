@@ -966,7 +966,13 @@
 
 <!-- ================= 页7：挥拍轨迹（3D，独立渲染页，2026-12-05） ================= -->
 <section id="page7" class="page">
-  <div id="trajWrap" style="position:relative;height:calc(100vh - 118px);min-height:420px;
+  <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+    <button id="trajFavBtn" type="button" style="display:inline-flex;align-items:center;gap:5px;padding:5px 10px;
+            border-radius:999px;font-size:12px;color:#fde68a;background:rgba(250,204,21,.1);
+            border:1px solid rgba(250,204,21,.38)">★ 收藏夹 <b id="trajFavCount">0</b></button>
+    <span style="font-size:11px;color:var(--muted);line-height:1.4">点轨迹页右上角 ★ 收藏当前击球，长期保存在本机</span>
+  </div>
+  <div id="trajWrap" style="position:relative;height:calc(100vh - 156px);min-height:380px;
        background:#060a08;border:1px solid var(--border);border-radius:12px;overflow:hidden">
     <div id="trajEmpty" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
          color:#7b8794;font-size:13px;text-align:center;padding:24px;line-height:1.8">
@@ -974,6 +980,17 @@
     </div>
   </div>
 </section>
+<div id="trajFavModal" style="position:fixed;inset:0;z-index:220;display:none;align-items:center;justify-content:center;
+     background:rgba(0,0,0,.62);padding:16px">
+  <div style="width:100%;max-width:390px;max-height:72vh;overflow:auto;background:var(--panel);
+       border:1px solid var(--border);border-radius:14px;padding:12px">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+      <b style="font-size:14px;color:#fde68a">★ 收藏击球</b>
+      <button id="trajFavClose" type="button" style="padding:4px 10px;border-radius:8px;font-size:12px">关闭</button>
+    </div>
+    <div id="trajFavList" style="display:flex;flex-direction:column;gap:6px"></div>
+  </div>
+</div>
 
 <!-- ================= 页6：采集（现场大字操作台：摄像头 + 计数 + 提示，2026-11-01） ================= -->
 <section id="page6" class="page">
@@ -1340,7 +1357,7 @@
 // B162：修打框图标不亮——固件 FRAME_HIT 使 QC=FAIL_FRAME_HIT，被当成"非有效窗"整窗作废。
 //   新增 isQcUsable（打框窗展示有效），打框窗只屏蔽球速，图标/识别项/连击不中断。
 // B163：三段扇面改为按动作相位切分（累计竖直轴转角的极值），fan 改为全程 0..末 且等于三段之和。
-const APP_BUILD = "APP-Step5-B169-20261228";
+const APP_BUILD = "APP-Step5-B170-20261228";
 // B127 说明：①方案 A——volTier 口径 A 用 post_deg 个人基线判随挥「偏小/正常/偏大」（原 post_tier 恒 null）；
 //   vol 基线存储 v2 {正手:{pre:[],post:[]}}（volLoadBase 兼容 v1：旧数字全归 pre，post 冷启动）；
 //   volCheckCue 改为引拍或随挥任一「偏小」计入（同侧 8 窗 ≥3 次触发，冷却 5 窗）；ftNum 数值行加随挥基线。
@@ -9735,6 +9752,7 @@ if ($("camFsBtn")) $("camFsBtn").addEventListener("click", async () => {
 const tabBtns = Array.from(document.querySelectorAll(".tab"));
 // ---------- 页7：世界系挥拍轨迹（SFLP 全链路，2026-12-06） ----------
 let trajIframe = null, trajPendingShot = null, trajKey = "";
+let trajSelectedId = -1, trajToken = 0, trajShownWindow = null, trajSource = null;
 
 // 静止门重力对齐：只有前 50 样本确实静止才估计 q_fix，否则回退单位阵。
 // 与 analysis/sflp_metrics.window_fix + axis_fix.estimate_gravity_fix 1:1。
@@ -10068,33 +10086,288 @@ function backswingEndMsOf(w) {
   return ms;
 }
 
+/* ---------- 精彩击球收藏（IndexedDB 长期存储；失败回退 localStorage） ---------- */
+const FAV_DB = "nt_traj_fav_v1", FAV_STORE = "shots", FAV_LS = "nt_traj_favs_v1";
+let favList = [], favUseIDB = true;
+function favOpenDB() {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === "undefined") return reject(new Error("no indexedDB"));
+    const req = indexedDB.open(FAV_DB, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(FAV_STORE)) db.createObjectStore(FAV_STORE, { keyPath: "id" });
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error || new Error("idb_open"));
+  });
+}
+function favSaveLS() {
+  try { localStorage.setItem(FAV_LS, JSON.stringify(favList)); } catch (_) {}
+}
+async function favLoadAll() {
+  let idbRows = [];
+  if (favUseIDB) {
+    try {
+      const db = await favOpenDB();
+      idbRows = await new Promise((res, rej) => {
+        const tx = db.transaction(FAV_STORE, "readonly");
+        const rq = tx.objectStore(FAV_STORE).getAll();
+        rq.onsuccess = () => res(rq.result || []);
+        rq.onerror = () => rej(rq.error || new Error("idb_read"));
+      });
+      db.close();
+    } catch (_) { favUseIDB = false; }
+  }
+  let lsRows = [];
+  try { lsRows = JSON.parse(localStorage.getItem(FAV_LS) || "[]") || []; } catch (_) {}
+  if (!idbRows.length) return lsRows;
+  if (!lsRows.length) return idbRows;
+  // 双写备份取更新时间更新的一份（防止 IDB 尚未落盘时丢最近一次收藏）
+  const latest = arr => arr.reduce((m, r) => Math.max(m, r.createdAt || 0), 0);
+  return latest(lsRows) >= latest(idbRows) ? lsRows : idbRows;
+}
+async function favStorePut(rec) {
+  favSaveLS();   // 同步备份，保证立刻持久化
+  if (favUseIDB) {
+    try {
+      const db = await favOpenDB();
+      await new Promise((res, rej) => {
+        const tx = db.transaction(FAV_STORE, "readwrite");
+        tx.objectStore(FAV_STORE).put(rec);
+        tx.oncomplete = () => res();
+        tx.onerror = () => rej(tx.error || new Error("idb_put"));
+        tx.onabort = () => rej(tx.error || new Error("idb_abort"));
+      });
+      db.close();
+    } catch (_) { favUseIDB = false; }
+  }
+}
+async function favStoreDel(id) {
+  favSaveLS();   // 同步备份，保证立刻持久化
+  if (favUseIDB) {
+    try {
+      const db = await favOpenDB();
+      await new Promise((res, rej) => {
+        const tx = db.transaction(FAV_STORE, "readwrite");
+        tx.objectStore(FAV_STORE).delete(id);
+        tx.oncomplete = () => res();
+        tx.onerror = () => rej(tx.error || new Error("idb_del"));
+        tx.onabort = () => rej(tx.error || new Error("idb_abort"));
+      });
+      db.close();
+    } catch (_) { favUseIDB = false; }
+  }
+}
+function favKeyOf(w) {
+  const m = (w && w.meta) || {};
+  return `${m.timestamp || m.receivedAt || 0}_${m.seq || 0}_${m.t0Index || 186}`;
+}
+function favStamp(ms) {
+  const d = new Date(ms || Date.now()), p = n => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function favLabel(w) {
+  const m = (w && w.meta) || {};
+  const side = (m.strokeFhBh && m.strokeFhBh.side) || "";
+  const spd = Number.isFinite(m.speedKmh) ? Math.round(m.speedKmh) : null;
+  const parts = [];
+  if (side) parts.push(side);
+  if (spd != null) parts.push(spd + " km/h");
+  parts.push(favStamp(m.timestamp || m.receivedAt || Date.now()));
+  return parts.join(" · ");
+}
+function favMetaList() { return favList.map(r => ({ id: r.id, tag: r.tag })); }
+function favExistsKey(key) { return favList.some(r => String(r.id) === String(key)); }
+function trajFavUpdateCount() {
+  const el = $("trajFavCount"); if (el) el.textContent = String(favList.length);
+}
+function trajFavRenderModal() {
+  const box = $("trajFavList"); if (!box) return;
+  box.textContent = "";
+  if (!favList.length) {
+    const em = document.createElement("div");
+    em.style.cssText = "padding:14px 4px;color:#7b8794;font-size:12px;text-align:center;line-height:1.6";
+    em.textContent = "还没有收藏，在轨迹页点右上角 ☆ 收藏当前击球";
+    box.appendChild(em); return;
+  }
+  favList.forEach(rec => {
+    const row = document.createElement("div"); row.style.cssText = "display:flex;gap:6px;align-items:center";
+    const open = document.createElement("button"); open.type = "button";
+    open.style.cssText = "flex:1;text-align:left;padding:8px 10px;border-radius:9px;font-size:12px;line-height:1.45";
+    open.textContent = "★ " + (rec.tag || rec.id);
+    open.addEventListener("click", () => trajOpenFavorite(rec.id));
+    const del = document.createElement("button"); del.type = "button"; del.textContent = "删除";
+    del.style.cssText = "flex:none;padding:7px 9px;border-radius:9px;font-size:11px;color:#fca5a5";
+    del.addEventListener("click", ev => { ev.stopPropagation(); trajDeleteFavorite(rec.id); });
+    row.appendChild(open); row.appendChild(del); box.appendChild(row);
+  });
+}
+function trajFavRefreshUI() { trajFavUpdateCount(); trajFavRenderModal(); }
+function trajFavModalOpen() { const m = $("trajFavModal"); if (!m) return; trajFavRenderModal(); m.style.display = "flex"; }
+function trajFavModalClose() { const m = $("trajFavModal"); if (m) m.style.display = "none"; }
+function trajNotifyFavList() {
+  if (!trajIframe || !trajIframe.contentWindow) return;
+  trajIframe.contentWindow.postMessage({ type: "trajFavList", favorites: favMetaList(), sid: String(trajToken) }, "*");
+}
+function trajNotifyFavState(on) {
+  if (!trajIframe || !trajIframe.contentWindow) return;
+  trajIframe.contentWindow.postMessage({ type: "trajFavState", fav: !!on, favorites: favMetaList(), sid: String(trajToken) }, "*");
+}
+async function trajFavInit() {
+  try { favList = await favLoadAll(); } catch (_) { favList = []; }
+  favList.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  trajFavRefreshUI();
+  trajNotifyFavList();
+}
+async function trajFavToggle() {
+  const w = trajShownWindow;
+  if (!w || !w.meta) return;
+  const key = favKeyOf(w);
+  const at = favList.findIndex(r => String(r.id) === key);
+  let on = false;
+  if (at >= 0) {
+    favList.splice(at, 1);
+    if (trajSource && trajSource.kind === "fav" && String(trajSource.id) === key) trajSource = { kind: "temp", id: key };
+    await favStoreDel(key);
+    on = false;
+  } else {
+    let clone;
+    try { clone = JSON.parse(JSON.stringify(w)); } catch (_) { clone = w; }
+    const rec = { id: key, createdAt: Date.now(), tag: favLabel(w), window: clone };
+    favList.unshift(rec);
+    if (trajSource && trajSource.kind === "temp" && String(trajSource.id) === key) trajSource = { kind: "fav", id: key };
+    await favStorePut(rec);
+    on = true;
+  }
+  favList.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  trajFavRefreshUI();
+  trajNotifyFavState(on);
+}
+async function trajDeleteFavorite(id) {
+  const at = favList.findIndex(r => String(r.id) === String(id));
+  if (at < 0) return;
+  favList.splice(at, 1);
+  if (trajSource && trajSource.kind === "fav" && String(trajSource.id) === String(id)) trajSource = { kind: "temp", id: String(id) };
+  await favStoreDel(id);
+  trajFavRefreshUI();
+  if (trajShownWindow && favKeyOf(trajShownWindow) === String(id)) trajNotifyFavState(false);
+  else trajNotifyFavList();
+}
+
+/* ---------- 轨迹页数据装载 / 本轮回放 / 收藏回看 ---------- */
+function trajWindowKey(w) {
+  return `${(w.meta && w.meta.seq) || 0}|${(w.meta && w.meta.timestamp) || 0}|${w.meta.t0Index}|${(w.meta && w.meta.strokeFhBh && w.meta.strokeFhBh.side) || ""}`;
+}
+// 本轮可回放的击球列表（当前连接内的有效窗口；跳过锚点窗与明显异类窗）
+function trajRoundItems() {
+  const out = [];
+  for (let i = 0; i < sessionWindows.length; i++) {
+    const x = sessionWindows[i];
+    if (!x || !x.meta || !x.meta.quat || x.meta.isAnchor) continue;
+    if (x.meta.quickClass === 2) continue;
+    const spd = Number.isFinite(x.meta.speedKmh) ? Math.round(x.meta.speedKmh) : null;
+    const side = (x.meta.strokeFhBh && x.meta.strokeFhBh.side) || "";
+    const tm = x.meta.receivedAt ? hhmmss(new Date(x.meta.receivedAt)) : "";
+    let tag = "#" + (i + 1);
+    if (tm) tag += " " + tm;
+    if (spd) tag += " · " + spd + " km/h";
+    if (side) tag += " · " + side;
+    out.push({ id: i, tag });
+  }
+  return out;
+}
+function trajSendCurrent() {
+  if (!trajIframe || !trajIframe.contentWindow || !trajPendingShot) return;
+  const src = trajSource || { kind: "live", id: trajSelectedId };
+  const key = trajShownWindow ? favKeyOf(trajShownWindow) : "";
+  const isFavView = src.kind === "fav";
+  trajIframe.contentWindow.postMessage({
+    type: "trajShot",
+    shot: trajPendingShot,
+    round: trajRoundItems(),
+    favorites: favMetaList(),
+    currentId: src.kind === "live" ? trajSelectedId : null,
+    favId: isFavView ? src.id : null,
+    fav: !!(key && favExistsKey(key)),
+    sid: String(trajToken)
+  }, "*");
+}
+function trajCreateIframe() {
+  if (trajIframe) return trajIframe;
+  const wrap = $("trajWrap"); if (!wrap) return null;
+  trajIframe = document.createElement("iframe");
+  trajIframe.style.cssText = "position:absolute;inset:0;width:100%;height:100%;border:0;background:transparent";
+  wrap.appendChild(trajIframe);
+  window.addEventListener("message", (e) => {
+    if (!trajIframe || e.source !== trajIframe.contentWindow) return;
+    const d = e.data || {};
+    if (d.sid && Number(d.sid) !== trajToken) return;
+    if (d.type === "trajReady") trajSendCurrent();
+    else if (d.type === "trajPick") trajPickIndex(d.id);
+    else if (d.type === "trajFavPick") trajOpenFavorite(d.id);
+    else if (d.type === "trajFavToggle") trajFavToggle();
+  });
+  return trajIframe;
+}
+function trajLoadShot(w, source, liveId) {
+  const shot = buildShot3DWorld(w);
+  if (!shot) return null;
+  trajKey = trajWindowKey(w);
+  trajShownWindow = w;
+  trajSource = source || { kind: "live", id: liveId };
+  trajPendingShot = shot;
+  if (Number.isFinite(liveId)) trajSelectedId = liveId;
+  trajToken++;
+  const fr = trajCreateIframe();
+  if (fr) fr.src = "traj3d.html?ts=" + Date.now() + "&sid=" + trajToken;
+  return shot;
+}
+function trajPickIndex(id) {
+  const i = Number(id);
+  if (!Number.isFinite(i) || i < 0 || i >= sessionWindows.length) return;
+  const w = sessionWindows[i];
+  if (!w) return;
+  const shot = trajLoadShot(w, { kind: "live", id: i }, i);
+  if (!shot) log(`[轨迹] 第 ${i + 1} 拍无法生成轨迹`, "log-warn");
+}
+function trajOpenFavorite(id) {
+  const rec = favList.find(r => String(r.id) === String(id));
+  if (!rec || !rec.window) return;
+  const shot = trajLoadShot(rec.window, { kind: "fav", id: rec.id }, trajSelectedId);
+  if (!shot) { log("[收藏] 该收藏无法生成轨迹", "log-warn"); return; }
+  const empty = $("trajEmpty"); if (empty) empty.style.display = "none";
+  trajFavModalClose();
+}
 function trajMount() {
   const wrap = $("trajWrap"), empty = $("trajEmpty");
   if (!wrap) return;
   const w = currentWindow;
-  const shot = buildShot3DWorld(w);
+  if (!w) {
+    if (trajIframe) return;
+    if (empty) empty.style.display = "flex";
+    return;
+  }
+  const idx = sessionWindows.indexOf(w);
+  const latestId = idx >= 0 ? idx : (sessionWindows.length - 1);
+  const key = trajWindowKey(w);
+  // 同一拍且正在看实时/本轮时不重载；新击球到达时始终自动弹回新击球
+  if (trajIframe && trajSource && trajSource.kind === "live"
+      && trajSelectedId === latestId && key === trajKey && trajPendingShot) return;
+  const shot = trajLoadShot(w, { kind: "live", id: latestId }, latestId);
   if (!shot) {
     if (empty) empty.style.display = "flex";
     return;
   }
   if (empty) empty.style.display = "none";
   if (shot.qwcMissing) log("[轨迹] 无球场朝向标定，绝对方位以设备上电姿态为参考", "log-warn");
-  const key = `${(w.meta && w.meta.seq) || 0}|${(w.meta && w.meta.timestamp) || 0}|${w.meta.t0Index}|${(w.meta && w.meta.strokeFhBh && w.meta.strokeFhBh.side) || ""}`;
-  if (key === trajKey && trajIframe) return;       // 同一拍不重载
-  trajKey = key;
-  trajPendingShot = shot;
-  if (!trajIframe) {
-    trajIframe = document.createElement("iframe");
-    trajIframe.style.cssText = "position:absolute;inset:0;width:100%;height:100%;border:0;background:transparent";
-    wrap.appendChild(trajIframe);
-    window.addEventListener("message", (e) => {
-      if (e.data && e.data.type === "trajReady" && trajPendingShot && trajIframe) {
-        trajIframe.contentWindow.postMessage({ type: "trajShot", shot: trajPendingShot }, "*");
-      }
-    });
-  }
-  trajIframe.src = "traj3d.html?ts=" + Date.now();
 }
+(function initTrajFavorites() {
+  const btn = $("trajFavBtn"), close = $("trajFavClose"), modal = $("trajFavModal");
+  if (btn) btn.addEventListener("click", trajFavModalOpen);
+  if (close) close.addEventListener("click", trajFavModalClose);
+  if (modal) modal.addEventListener("click", e => { if (e.target === modal) trajFavModalClose(); });
+  trajFavInit();
+})();
 
 function switchPage(id) {
   document.body.classList.toggle("capPage", id === "page6");   // 采集页横屏时收起页头/页签

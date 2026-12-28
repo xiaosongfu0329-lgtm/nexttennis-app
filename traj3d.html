@@ -158,6 +158,33 @@
   .metrics .metric:not(:first-child){opacity:.7}
   .metrics .metric:not(:first-child) b{font-size:12.5px}
   .metrics .metric:not(:first-child) small{font-size:7.5px}
+  /* 本轮回放菜单 */
+  .round-btn{position:absolute;left:9px;top:56px;z-index:8;height:24px;padding:0 9px;border-radius:9px;
+    display:none;align-items:center;gap:4px;font-size:9px;letter-spacing:.3px;color:#d9f99d;
+    background:rgba(8,14,11,.78);border:1px solid rgba(163,230,53,.35);backdrop-filter:blur(6px)}
+  .round-btn.show{display:flex}
+  .round-btn b{font-weight:700;color:#f4ffdc}
+  .round-btn i{font-style:normal;font-size:8px;color:#9dc08d;transition:transform .15s}
+  .round-btn.on{border-color:rgba(163,230,53,.65);background:rgba(20,36,24,.9)}
+  .round-btn.on i{transform:rotate(180deg)}
+  .round-menu{position:absolute;left:9px;top:86px;z-index:29;width:min(196px,calc(100vw - 26px));
+    max-height:48%;overflow-y:auto;padding:5px;border-radius:12px;
+    background:rgba(9,16,13,.94);border:1px solid rgba(163,230,53,.32);
+    box-shadow:0 14px 34px rgba(0,0,0,.55);backdrop-filter:blur(10px);
+    opacity:0;transform:translateY(-5px);transition:opacity .17s,transform .17s;pointer-events:none}
+  .round-menu.open{opacity:1;transform:none;pointer-events:auto}
+  .round-menu .rm-head{font-size:8px;color:#8ba899;letter-spacing:.5px;padding:4px 8px 5px}
+  .round-menu button{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;
+    padding:7px 8px;border:0;border-radius:8px;background:transparent;color:#cbd5e1;
+    font-size:9px;line-height:1.35;text-align:left;white-space:nowrap}
+  .round-menu button .rm-tag{overflow:hidden;text-overflow:ellipsis}
+  .round-menu button em{font-style:normal;font-size:7.5px;color:#a3e635;flex:none}
+  .round-menu button.on{background:rgba(163,230,53,.16);color:#f4ffdc;font-weight:700}
+  .round-menu button:active{background:rgba(163,230,53,.22)}
+  .round-menu .rm-head.rm-fav{color:#facc15;margin-top:3px;border-top:1px solid rgba(255,255,255,.08);padding-top:7px}
+  .round-menu button.fav-on{color:#fde68a}
+  .icon-btn.fav-on{color:#facc15;border-color:rgba(250,204,21,.55)}
+  .icon-btn.fav-on svg path{fill:rgba(250,204,21,.4)}
 </style>
 </head>
 <body>
@@ -170,7 +197,7 @@
       <b>世界系挥拍轨迹</b>
       <small>球场坐标 · 第 1 组 · 第 38 拍 · 正手</small>
     </div>
-    <button class="icon-btn" aria-label="收藏">
+    <button class="icon-btn" id="favBtn" aria-label="收藏" aria-pressed="false">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m12 3 2.6 5.6 6.1.8-4.5 4.2 1.2 6L12 16.8 6.6 19.6l1.2-6L3.3 9.4l6.1-.8L12 3Z"/></svg>
     </button>
   </div>
@@ -208,6 +235,8 @@
       <button data-v="side" class="on">侧</button>
       <button data-v="top">顶</button>
     </div>
+    <button class="round-btn" id="roundBtn" type="button" aria-label="本轮其他击球">回放</button>
+    <div class="round-menu" id="roundMenu"></div>
     <button class="snd-btn" id="sndBtn" aria-label="声音开关" aria-pressed="true">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="M4 9.5v5h3.8L12 18V6L7.8 9.5H4z" fill="currentColor" stroke="none"/>
@@ -253,6 +282,7 @@
 <script src="racket_model.js"></script>
 <script src="traj3_data.js?v=17"></script>
 <script>
+const TRAJ_SID = (() => { try { return new URLSearchParams(location.search).get('sid') || ''; } catch (_) { return ''; } })();
 window.__bootShot = function (s) {
 /* ============================================================
    世界系挥拍轨迹 · 手机页
@@ -283,23 +313,6 @@ if (NMF[T0][1] < 0) {
     }
   }
 }
-/* 朝向保护（仅救偏，不随意旋转）：
-   缺省/侧视统一是从球员右侧看的正侧面——蓝点（前挥起点）必须在左、橙点（击球点）在右。
-   只有蓝点实际跑到橙点右侧（数据世界系真的反了 180°）时才整体归正；
-   正常数据一律不动，不再按速度/法向等易受单拍影响的量触发旋转。 */
-(() => {
-  const fi = Number.isFinite(s.fwdStartIndex) ? Math.max(0, Math.min(N - 1, Math.round(s.fwdStartIndex))) : null;
-  if (fi == null) return;
-  const blueY = H[fi][1];
-  const orangeY = G[T0][1] + SHF[T0][1] * 0.555;   // 击球甜点（橙点）的 Y 坐标
-  if (blueY <= orangeY + 0.02) return;              // 已经蓝左橙右：保持原样
-  for (let i = 0; i < N; i++) {
-    for (const arr of [G[i], H[i], SHF[i], WDF[i], NMF[i]]) {
-      arr[0] = -arr[0]; arr[1] = -arr[1];
-    }
-  }
-})();
-
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const v3 = a => new THREE.Vector3(a[0], a[1], a[2]);
 const vlen = a => Math.hypot(a[0], a[1], a[2]);
@@ -322,7 +335,6 @@ function faceSwingAngle(n, v) {
   return Math.atan2(s, c) * 180 / Math.PI;
 }
 const sweet = i => [G[i][0]+SHF[i][0]*0.555, G[i][1]+SHF[i][1]*0.555, G[i][2]+SHF[i][2]*0.555];
-const SWEET_T0 = sweet(T0);
 
 // 预计算每帧信息
 const INFO = [];
@@ -358,6 +370,21 @@ if (FWD_I == null) {
 FWD_I = clamp(FWD_I, 0, N-1);
 const FWD_T = TT[FWD_I];
 $('fwdChip').textContent = '前挥 ' + (FWD_T >= 0 ? '+' : '') + (FWD_T / 1000).toFixed(2) + 's';
+
+/* 朝向保护（仅救偏，不随意旋转）：在 FWD_I / 甜点确定后，严格按实际绘制的蓝点、橙点判断。
+   缺省与“侧”视都是右侧正侧面（yaw=0，屏幕右=+Y）：蓝点（前挥起点）必须在左、橙点（击球点）在右。
+   只有蓝点实际不在橙点左侧时，才整体旋转 180° 归正；正常数据保持原样。 */
+(() => {
+  const blueY = H[FWD_I][1];
+  const orangeY = sweet(T0)[1];
+  if (blueY < orangeY) return;
+  for (let i = 0; i < N; i++) {
+    for (const arr of [G[i], H[i], SHF[i], WDF[i], NMF[i]]) {
+      arr[0] = -arr[0]; arr[1] = -arr[1];
+    }
+  }
+})();
+const SWEET_T0 = sweet(T0);
 
 // 拉拍结束 t_be：拍杆竖直分量最后一个显著峰值（拉拍→降拍转折点）
 let BE_I = FWD_I;
@@ -413,14 +440,14 @@ scene.add(new THREE.AmbientLight(0xffffff, 0.75));
 const keyLight = new THREE.DirectionalLight(0xffffff, 0.95); keyLight.position.set(2, -3, 4); scene.add(keyLight);
 const rimLight = new THREE.DirectionalLight(0x9effa0, 0.45); rimLight.position.set(-2, 3, 2); scene.add(rimLight);
 
-const BASE_FOV = 38, TOP_PITCH = 1.55;
+const BASE_FOV = 38, TOP_PITCH = 1.55, SIDE_PITCH = 0.26;
 const camera = new THREE.PerspectiveCamera(BASE_FOV, 1, 0.05, 120);
 camera.up.set(0, 0, 1);
 // 侧视 YZ：相机在 +X，看 -X；屏幕右 = +Y（出球方向），引拍在左，Z 仍向上
 // 初始略俯视，能看到地面网格和完整 loop
-const cam = { yaw: 0, pitch: 0.26, zoom: 1 };
+const cam = { yaw: 0, pitch: SIDE_PITCH, zoom: 1 };
 const target = new THREE.Vector3();
-let DIST = 4, VW = 1, VH = 1;
+let DIST = 4, DIST_FULL = 4, DIST_SIDE = 4, VW = 1, VH = 1;
 
 const camBase = new THREE.Vector3();
 function placeCam() {
@@ -428,7 +455,15 @@ function placeCam() {
   // 让空中轨迹与地面投影在顶视角下重合
   const tn = clamp((cam.pitch - 0.95) / (TOP_PITCH - 0.95), 0, 1);
   const K = 1 + (tn * tn * (3 - 2 * tn)) * 13;
-  const cp = Math.cos(cam.pitch), d = DIST * cam.zoom * K;
+  // 正侧面（yaw=0, pitch=SIDE_PITCH）使用按完整轨迹收紧的侧视取景距离，尽量充满画面；
+  // 后/顶/大角度旋转平滑退回全方位安全距离，避免切出轨迹
+  const yawAbs = Math.abs(Math.atan2(Math.sin(cam.yaw), Math.cos(cam.yaw)));
+  const yawOff = clamp(yawAbs / (Math.PI / 2), 0, 1);
+  const pitchOff = clamp((cam.pitch - SIDE_PITCH) / (TOP_PITCH - SIDE_PITCH), 0, 1);
+  const off = clamp(Math.max(yawOff, pitchOff), 0, 1);
+  const sm = off * off * (3 - 2 * off);
+  const baseD = DIST_SIDE + (DIST_FULL - DIST_SIDE) * sm;
+  const cp = Math.cos(cam.pitch), d = baseD * cam.zoom * K;
   camBase.set(
     target.x + d * cp * Math.cos(cam.yaw),
     target.y + d * cp * Math.sin(cam.yaw),
@@ -447,8 +482,8 @@ function placeCam() {
 
 /* 后 / 侧 / 顶 预设视角：缓动过渡 */
 const VIEW_PRESETS = {
-  side: { yaw: 0, pitch: 0.26, zoom: 1 },
-  back: { yaw: -Math.PI / 2, pitch: 0.26, zoom: 1 },
+  side: { yaw: 0, pitch: SIDE_PITCH, zoom: 1 },
+  back: { yaw: -Math.PI / 2, pitch: SIDE_PITCH, zoom: 1 },
   top:  { yaw: 0, pitch: TOP_PITCH, zoom: 1 }
 };
 let camTween = null;
@@ -466,9 +501,117 @@ $('infoBtn').addEventListener('click', e => {
   e.stopPropagation();
   $('note').classList.toggle('open');
 });
+
+/* ---------------- 本轮回放 / 收藏菜单 ---------------- */
+const roundBtn = $('roundBtn'), roundMenu = $('roundMenu');
+const ROUND = Array.isArray(window.__round) ? window.__round : [];
+const ROUND_CUR = window.__curId;
+const FAVS = Array.isArray(window.__favorites) ? window.__favorites.slice() : [];
+const FAV_CUR = window.__favId;
+let FAV_ON = !!window.__fav;
+const favBtn = $('favBtn');
+function setFavUI(on) {
+  FAV_ON = !!on;
+  if (favBtn) {
+    favBtn.classList.toggle('fav-on', FAV_ON);
+    favBtn.setAttribute('aria-pressed', String(FAV_ON));
+  }
+}
+function renderRoundMenu() {
+  if (!roundBtn || !roundMenu) return;
+  if (!ROUND.length && !FAVS.length) {
+    roundBtn.classList.remove('show');
+    roundMenu.classList.remove('open');
+    return;
+  }
+  roundBtn.classList.add('show');
+  roundBtn.textContent = '';
+  const lab = document.createElement('span'); lab.textContent = ROUND.length ? '回放' : '收藏';
+  const cnt = document.createElement('b'); cnt.textContent = String(ROUND.length ? ROUND.length : FAVS.length);
+  roundBtn.append(lab, cnt);
+  if (FAVS.length && ROUND.length) {
+    const fs = document.createElement('b'); fs.textContent = '★' + FAVS.length; fs.style.color = '#facc15';
+    roundBtn.append(fs);
+  }
+  const arr = document.createElement('i'); arr.textContent = '▾';
+  roundBtn.append(arr);
+  roundMenu.textContent = '';
+  function addHead(text, cls) {
+    const hd = document.createElement('div'); hd.className = 'rm-head' + (cls ? ' ' + cls : '');
+    hd.textContent = text; roundMenu.appendChild(hd);
+  }
+  function addItem(it, kind) {
+    const b = document.createElement('button'); b.type = 'button';
+    const cur = kind === 'fav'
+      ? (String(it.id) === String(FAV_CUR))
+      : (String(it.id) === String(ROUND_CUR));
+    if (cur) b.classList.add('on');
+    if (kind === 'fav') b.classList.add('fav-on');
+    const tag = document.createElement('span'); tag.className = 'rm-tag';
+    tag.textContent = it.tag || ('#' + it.id);
+    b.appendChild(tag);
+    if (cur) { const em = document.createElement('em'); em.textContent = '当前'; b.appendChild(em); }
+    b.addEventListener('click', ev => {
+      ev.stopPropagation();
+      roundMenu.classList.remove('open');
+      roundBtn.classList.remove('on');
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: kind === 'fav' ? 'trajFavPick' : 'trajPick', id: it.id, sid: TRAJ_SID }, '*');
+      }
+    });
+    roundMenu.appendChild(b);
+  }
+  if (ROUND.length) {
+    addHead('本轮击球 · 共 ' + ROUND.length + ' 拍', '');
+    for (let k = ROUND.length - 1; k >= 0; k--) if (ROUND[k]) addItem(ROUND[k], 'round');
+  }
+  if (FAVS.length) {
+    addHead('★ 收藏击球 · 共 ' + FAVS.length + ' 拍', 'rm-fav');
+    for (let k = FAVS.length - 1; k >= 0; k--) if (FAVS[k]) addItem(FAVS[k], 'fav');
+  }
+  const act = roundMenu.querySelector('button.on');
+  if (act && act.scrollIntoView) { try { act.scrollIntoView({ block: 'nearest' }); } catch (_) {} }
+}
+if (roundBtn && roundMenu) {
+  roundBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    const open = !roundMenu.classList.contains('open');
+    roundMenu.classList.toggle('open', open);
+    roundBtn.classList.toggle('on', open);
+  });
+  roundMenu.addEventListener('pointerdown', e => e.stopPropagation());
+  roundMenu.addEventListener('click', e => e.stopPropagation());
+  renderRoundMenu();
+}
+if (favBtn) {
+  setFavUI(FAV_ON);
+  favBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage({ type: 'trajFavToggle', sid: TRAJ_SID }, '*');
+    } else {
+      setFavUI(!FAV_ON);
+    }
+  });
+}
+window.addEventListener('message', (e) => {
+  const d = e.data || {};
+  if (d.sid != null && TRAJ_SID && String(d.sid) !== String(TRAJ_SID)) return;
+  if (d.type === 'trajFavState') {
+    setFavUI(!!d.fav);
+    if (Array.isArray(d.favorites)) {
+      FAVS.length = 0; d.favorites.forEach(x => FAVS.push(x)); renderRoundMenu();
+    }
+  } else if (d.type === 'trajFavList' && Array.isArray(d.favorites)) {
+    FAVS.length = 0; d.favorites.forEach(x => FAVS.push(x)); renderRoundMenu();
+  }
+});
 stage.addEventListener('pointerdown', e => {
   if (e.target.closest('#infoBtn')) return;   // 让 i 按钮自己负责开合
+  if (e.target.closest('#roundBtn') || e.target.closest('#roundMenu')) return;
   $('note').classList.remove('open');
+  if (roundMenu) roundMenu.classList.remove('open');
+  if (roundBtn) roundBtn.classList.remove('on');
 });
 $('trackT0').style.left = (T0 / (N - 1) * 100) + '%';
 
@@ -487,7 +630,34 @@ function resize() {
   target.set((mn[0]+mx[0])/2, (mn[1]+mx[1])/2, (mn[2]+mx[2])/2);
   const R = Math.hypot(mx[0]-mn[0], mx[1]-mn[1], mx[2]-mn[2]) * 0.5;
   const vfov = 38 * Math.PI / 180, hfov = 2 * Math.atan(Math.tan(vfov/2) * w / h);
-  DIST = R / Math.sin(Math.max(0.1, Math.min(vfov/2, hfov/2))) * 1.12;
+  DIST_FULL = R / Math.sin(Math.max(0.1, Math.min(vfov/2, hfov/2))) * 1.12;
+  // 侧视收紧取景：在 yaw=0 / SIDE_PITCH 下投影 G/H 与三个标记，让整段轨迹尽量充满画面
+  DIST_SIDE = DIST_FULL;
+  {
+    const cp0 = Math.cos(SIDE_PITCH), sp0 = Math.sin(SIDE_PITCH);
+    const pts = [H[FWD_I], H[BE_I], sweet(T0)];
+    for (let i = 0; i < N; i++) { pts.push(H[i]); pts.push(G[i]); }
+    const v = new THREE.Vector3();
+    const oldFov = camera.fov;
+    camera.fov = BASE_FOV;
+    camera.updateProjectionMatrix();
+    for (let it = 0; it < 3; it++) {
+      camera.position.set(target.x + DIST_SIDE * cp0, target.y, target.z + DIST_SIDE * sp0);
+      camera.lookAt(target);
+      camera.updateMatrixWorld(true);
+      let ex = 0, ey = 0;
+      for (const p of pts) {
+        v.set(p[0], p[1], p[2]).project(camera);
+        ex = Math.max(ex, Math.abs(v.x));
+        ey = Math.max(ey, Math.abs(v.y));
+      }
+      const ratio = Math.max(ex / 0.84, ey / 0.72);
+      DIST_SIDE = clamp(DIST_SIDE * ratio, DIST_FULL * 0.42, DIST_FULL);
+    }
+    camera.fov = oldFov;
+    camera.updateProjectionMatrix();
+  }
+  DIST = DIST_SIDE;
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   placeCam();
@@ -1520,12 +1690,18 @@ requestAnimationFrame(tick);
 /* 来自 App 首页的窗口数据注入 */
 window.addEventListener('message', (e) => {
   const d = e.data || {};
+  if (d.sid != null && TRAJ_SID && String(d.sid) !== String(TRAJ_SID)) return;
   if (d.type === 'trajShot' && d.shot && !window.__booted) {
+    window.__round = Array.isArray(d.round) ? d.round : [];
+    window.__curId = d.currentId;
+    window.__favorites = Array.isArray(d.favorites) ? d.favorites : [];
+    window.__favId = d.favId;
+    window.__fav = !!d.fav;
     window.__booted = true;
     window.__bootShot(d.shot);
   }
 });
-window.parent.postMessage({ type: 'trajReady' }, '*');
+window.parent.postMessage({ type: 'trajReady', sid: TRAJ_SID }, '*');
 </script>
 </body>
 </html>

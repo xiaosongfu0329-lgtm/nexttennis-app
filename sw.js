@@ -1,5 +1,5 @@
 // Nexttennis V101 Service Worker — app shell cache for offline PWA
-const CACHE = "nexttennis-v108";  // v108：轨迹页新增运动矢量仰角/拍面-挥拍夹角；修正法向翻转顺序与夹角取面一致性
+const CACHE = "nexttennis-v109";  // v109：轨迹页本轮回放菜单、长期收藏夹；侧视严格蓝左橙右并收紧取景
 const SHELL = [
   "./",
   "./index.html",
