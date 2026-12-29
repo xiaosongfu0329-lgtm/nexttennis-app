@@ -804,7 +804,7 @@
       <button class="tr-mode on" id="modeTrain" type="button">动作训练</button>
       <button class="tr-mode" id="modeWall" type="button">打墙训练</button>
     </div>
-    <div class="tr-bridge" id="bridgeBar"><i></i><span id="bridgeTx">检查中…</span><em id="bridgeVer">v20261227a</em></div>
+    <div class="tr-bridge" id="bridgeBar"><i></i><span id="bridgeTx">检查中…</span><em id="bridgeVer">v20261229a</em></div>
     <!-- 渐变定义（三圆表共用） -->
     <svg width="0" height="0" style="position:absolute" aria-hidden="true">
       <defs>
@@ -1487,12 +1487,13 @@ statRing($("statWhip"), null, 0, 100);
   // 一组 / 一天的完整指标汇总
   function summarizeShots(shots, kind) {
     const n = shots.length;
-    const speeds = shots.map(s => Number(s.speed)).filter(Number.isFinite);
-    const msArr = shots.map(s => Number(s.ms)).filter(Number.isFinite);
-    const faceArr = shots.map(s => Number(s.face)).filter(Number.isFinite);
-    const preArr = shots.map(s => Number(s.pre)).filter(Number.isFinite);
-    const postArr = shots.map(s => Number(s.post)).filter(Number.isFinite);
-    const whipArr = shots.map(s => Number(s.whip)).filter(Number.isFinite);
+    const col = k => shots.map(s => s[k]).filter(v => v != null && v !== "" && Number.isFinite(Number(v))).map(Number);
+    const speeds = col("speed");
+    const msArr = col("ms");
+    const faceArr = col("face");
+    const preArr = col("pre");
+    const postArr = col("post");
+    const whipArr = col("whip");
     const judged = (kind === "baseline" || kind === "day" || kind === "wall")
       ? [] : shots.filter(s => judge(s) != null);
     const okN = judged.filter(s => judge(s) === "ok").length;
@@ -2149,13 +2150,16 @@ statRing($("statWhip"), null, 0, 100);
       warmGauge($("miniRight"), null, 240, true);
       setTxt("gaugeSub", "本组均速 —");
     }
+    const numOk = v => v != null && v !== "" && Number.isFinite(Number(v));
+    const preOk = last && numOk(last.pre), postOk = last && numOk(last.post);
     const vb = $("vBack"), vf2 = $("vFollow");
-    if (vb) { vb.textContent = last ? last.pre + "°" : "—"; vb.classList.toggle("idle", !last); }
-    if (vf2) { vf2.textContent = last ? last.post + "°" : "—"; vf2.classList.toggle("idle", !last); }
+    if (vb) { vb.textContent = preOk ? last.pre + "°" : "—"; vb.classList.toggle("idle", !preOk); }
+    if (vf2) { vf2.textContent = postOk ? last.post + "°" : "—"; vf2.classList.toggle("idle", !postOk); }
 
-    // 五个小表：只给当前项目的指标着色，避免多指标抢信号
+    // 五个小表：只给当前项目的指标着色，避免多指标抢信号；旧固件缺值统一显示 —，不显示 null
     const faceEl = $("stFaceVal");
-    if (last) {
+    const faceOk = last && numOk(last.face);
+    if (faceOk) {
       if (faceEl) {
         faceEl.textContent = last.face + "°";
         faceEl.classList.remove("good", "bad", "neutral");
@@ -2172,11 +2176,14 @@ statRing($("statWhip"), null, 0, 100);
     } else {
       if (faceEl) { faceEl.textContent = "—"; faceEl.classList.remove("good", "bad", "neutral"); }
       setTxt("stFaceLbl", "拍面角");
+      const fl = $("stFaceLbl");
+      if (fl) fl.title = "当前固件未上传姿态四元数，无法计算拍面角（旧 XIAO 固件需升级到含 SFLP 姿态通道的 B65+ 固件）";
       statRing($("statFace"), null, -30, 30);
     }
 
     const fwd = $("vFwd");
-    if (last) {
+    const msOk = last && numOk(last.ms);
+    if (msOk) {
       if (fwd) {
         fwd.textContent = last.ms + " ms";
         fwd.className = "long";
@@ -2192,7 +2199,8 @@ statRing($("statWhip"), null, 0, 100);
     }
     statRing($("statPos"), null, -15, 15);
     statRing($("statDist"), null, 40, 80);
-    if (last) {
+    const whipOk = last && numOk(last.whip);
+    if (whipOk) {
       setTxt("stWhipVal", last.whip);
       statRing($("statWhip"), last.whip, 0, 100);
     } else {
@@ -2371,7 +2379,7 @@ statRing($("statWhip"), null, 0, 100);
     const tip = $("diagTip");
     if (tip) {
       if (last) {
-        const fv = Number(last.face);
+        const fv = last.face != null && Number.isFinite(Number(last.face)) ? Number(last.face) : NaN;
         const fstr = Number.isFinite(fv)
           ? `拍面 ${faceKind(fv)} ${Math.abs(Math.round(fv))}°` : "拍面 —";
         tip.textContent = `本球：球速 ${Number.isFinite(last.speed) ? Math.round(last.speed) + " km/h" : "—"}`
@@ -2431,7 +2439,20 @@ statRing($("statWhip"), null, 0, 100);
       toast("检测到击球 · 已自动继续");
     }
     if (!demo) state.demo = false;   // 真实 BLE 击球接入时调用 setShot(shot)
-    if (!shotAccepted(shot)) { toast("本拍缺少数值，未计入"); return; }
+    if (!shotAccepted(shot)) {
+      let msg = "本拍缺少数值，未计入";
+      if (state.mode !== "wall") {
+        if (state.project === "face" && !Number.isFinite(shot.face)) {
+          msg = shot.quatMissing ? "旧固件无姿态四元数 · 拍面角未计入（请升级固件）" : "本拍缺拍面角，未计入";
+        } else if (state.project === "early" && !Number.isFinite(shot.ms)) {
+          msg = "本拍未检出前挥时长，未计入";
+        } else if (state.project === "sweet" && typeof shot.sweet !== "boolean") {
+          msg = "本拍缺少甜区判定，未计入";
+        }
+      }
+      toast(msg);
+      return;
+    }
     if (state.mode === "wall") {
       // 不按目标球数截断：实际打多少记多少，是否结束由用户长按决定
       addWallShot(shot, false, demo);

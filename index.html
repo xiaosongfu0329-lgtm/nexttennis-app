@@ -1357,7 +1357,7 @@
 // B162：修打框图标不亮——固件 FRAME_HIT 使 QC=FAIL_FRAME_HIT，被当成"非有效窗"整窗作废。
 //   新增 isQcUsable（打框窗展示有效），打框窗只屏蔽球速，图标/识别项/连击不中断。
 // B163：三段扇面改为按动作相位切分（累计竖直轴转角的极值），fan 改为全程 0..末 且等于三段之和。
-const APP_BUILD = "APP-Step5-B170-20261228";
+const APP_BUILD = "APP-Step5-B171-20261229";
 // B127 说明：①方案 A——volTier 口径 A 用 post_deg 个人基线判随挥「偏小/正常/偏大」（原 post_tier 恒 null）；
 //   vol 基线存储 v2 {正手:{pre:[],post:[]}}（volLoadBase 兼容 v1：旧数字全归 pre，post 冷启动）；
 //   volCheckCue 改为引拍或随挥任一「偏小」计入（同侧 8 窗 ≥3 次触发，冷却 5 窗）；ftNum 数值行加随挥基线。
@@ -10319,7 +10319,9 @@ function trajLoadShot(w, source, liveId) {
   if (Number.isFinite(liveId)) trajSelectedId = liveId;
   trajToken++;
   const fr = trajCreateIframe();
-  if (fr) fr.src = "traj3d.html?ts=" + Date.now() + "&sid=" + trajToken;
+  if (fr) { fr.style.display = "block"; fr.src = "traj3d.html?ts=" + Date.now() + "&sid=" + trajToken; }
+  const empty = $("trajEmpty");
+  if (empty) { empty.style.display = "none"; empty.textContent = "等待击球数据…"; }
   return shot;
 }
 function trajPickIndex(id) {
@@ -10344,7 +10346,15 @@ function trajMount() {
   const w = currentWindow;
   if (!w) {
     if (trajIframe) return;
-    if (empty) empty.style.display = "flex";
+    if (empty) { empty.style.display = "flex"; empty.textContent = "等待击球数据…"; }
+    return;
+  }
+  if (!w.meta || !w.meta.quat || !w.meta.quat.length) {
+    if (trajIframe) trajIframe.style.display = "none";
+    if (empty) {
+      empty.style.display = "flex";
+      empty.textContent = "当前设备/固件未上传姿态四元数，无法生成 3D 轨迹。\n旧 XIAO 固件（Step4 B62 及更早）不支持，请升级到带 SFLP 姿态通道的固件（B65+）或使用新板 B75。";
+    }
     return;
   }
   const idx = sessionWindows.indexOf(w);
@@ -10461,7 +10471,7 @@ function openTraining() {
   const ov = $("trainingOverlay"), fr = $("trainingFrame");
   if (!ov || !fr) return;
   const src = fr.getAttribute("src");
-  if (!src || src === "about:blank") fr.src = "training.html?embed=1&v=20261227a";
+  if (!src || src === "about:blank") fr.src = "training.html?embed=1&v=20261229a";
   ov.hidden = false;
   trainingWallMode = false;
   trainingMode = "action";
@@ -10494,15 +10504,18 @@ function postTrainingShotFromWindow(w, meta, res, frameHit) {
   const sideRaw = meta.strokeFhBh && meta.strokeFhBh.side;
   const side = sideRaw === "正手" || sideRaw === "反手" ? sideRaw : "";
   const fwd = meta.late && Number.isFinite(meta.late.fwd_ms) ? Math.round(Math.abs(meta.late.fwd_ms)) : null;
+  const wh = meta.whip;
+  const whipScore = wh && typeof wh === "object" ? wh.score : wh;
   const shot = {
     ms: fwd,
     speed: meta.speedKmh != null && Number.isFinite(meta.speedKmh) ? Math.round(meta.speedKmh) : null,
     face: face,
-    pre: Number.isFinite(vol.pre_deg) ? Math.round(vol.pre_deg) : null,
-    post: Number.isFinite(vol.post_deg) ? Math.round(vol.post_deg) : null,
-    whip: meta.whip != null && Number.isFinite(meta.whip) ? Math.round(meta.whip) : null,
+    pre: vol.pre_deg != null && Number.isFinite(vol.pre_deg) ? Math.round(vol.pre_deg) : null,
+    post: vol.post_deg != null && Number.isFinite(vol.post_deg) ? Math.round(vol.post_deg) : null,
+    whip: whipScore != null && Number.isFinite(Number(whipScore)) ? Math.round(Number(whipScore)) : null,
     sweet: !frameHit,
-    side: side
+    side: side,
+    quatMissing: !(meta.quat && meta.quat.length)
   };
   const sid = "s" + Date.now().toString(36) + "_" + (++trainingShotSeq);
   // 跨页面桥：即使训练浮层没开（打球页单独运行），也把这一拍写给训练页
