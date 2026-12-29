@@ -1181,8 +1181,9 @@
       <button id="exportJsonBtn">导出 JSON</button>
       <button id="exportSessionLogBtn">导出会话日志</button>
       <button id="voiceClearBtn">清空本地录音</button>
-      <button id="rvClear" class="chip">清空历史</button>
+      <button id="rvClear" class="chip">清理 30 天前记录</button>
     </div>
+    <div class="hint" id="histStoreStat" style="margin-top:8px;line-height:1.65">本地击球记录加载中…</div>
     <div class="actions" style="margin-top:6px;align-items:center">
       <label class="chip" for="videoPick" style="cursor:pointer">选择本次视频…</label>
       <input type="file" id="videoPick" accept="video/*" multiple style="display:none">
@@ -1357,7 +1358,31 @@
 // B162：修打框图标不亮——固件 FRAME_HIT 使 QC=FAIL_FRAME_HIT，被当成"非有效窗"整窗作废。
 //   新增 isQcUsable（打框窗展示有效），打框窗只屏蔽球速，图标/识别项/连击不中断。
 // B163：三段扇面改为按动作相位切分（累计竖直轴转角的极值），fan 改为全程 0..末 且等于三段之和。
-const APP_BUILD = "APP-Step5-B171-20261229";
+const APP_BUILD = "APP-Step5-B172-20261229";
+// [B172] 击球记录长期存储的状态/键提前声明：syncConnDot 等顶层的首次渲染早于存储函数区，
+// 提前初始化可避免 TDZ，并保证首屏就按本地完整历史渲染。
+const REVIEW_KEY = "nt_review_v1";
+const HIST_DB = "nt_history_db";
+const HIST_SESS = "sessions";
+const HIST_HITS = "hits";
+const HIST_WAL_KEY = "nt_hist_wal_v1";
+const HIST_PROMPT_KEY = "nt_hist_cleanup_prompt_v1";
+const HIST_KEEP_DAYS = 30;
+const HIST_DAY_MS = 24 * 60 * 60 * 1000;
+let shareCanvas = null;      // 最近一次生成的分享卡片（「保存图片」复用）
+let histCache = null;        // { sessions: [...], pb: {...} }
+let histUseIDB = (typeof indexedDB !== "undefined");
+let histDBP = null;
+let histReady = null;
+let histWal = [];
+let histPromptBusy = false;
+// B172：击球记录长期保存（IndexedDB nt_history_db + localStorage 镜像/WAL）：
+//   ① 每次有效窗口到达即写逐拍记录 hits（指标完整：球速/正反手/打框/甜区/晚击/手腕/甩鞭/引拍随挥/拍面/动作到位），
+//      同时更新场次汇总 sessions；App 退出、切后台、被系统终止均不丢，启动时自动补写 WAL 未完成条目。
+//   ② 移除原「sessions 只留最近 200 条」上限；记录永久保留，不自动删除。
+//   ③ 只有存在超过 30 天的记录才提示清理；用户点「取消」则全部保留；设置页按钮也只允许清理 30 天前的记录。
+//   ④ 每日/长期报告可直接读完整 hits（按天/时间范围查询）与 sessions，不再受内存会话或 200 条截断限制。
+const APP_BUILD_PREV = "APP-Step5-B171-20261229";
 // B127 说明：①方案 A——volTier 口径 A 用 post_deg 个人基线判随挥「偏小/正常/偏大」（原 post_tier 恒 null）；
 //   vol 基线存储 v2 {正手:{pre:[],post:[]}}（volLoadBase 兼容 v1：旧数字全归 pre，post 冷启动）；
 //   volCheckCue 改为引拍或随挥任一「偏小」计入（同侧 8 窗 ≥3 次触发，冷却 5 窗）；ftNum 数值行加随挥基线。
@@ -3213,7 +3238,7 @@ function onWindow(meta, data) {
     winSeenPrune(now);
   }
   window.__ntOnWinErr = "";
-  let res;
+  let res, wPersist = null;
   try {
   meta.rawSeq = meta.seq;
   meta.packetLoss = parser.consumeSeq(meta.rawSeq);   // 丢包检测必须用固件 raw seq
@@ -3271,6 +3296,7 @@ function onWindow(meta, data) {
   validWinN += 1;
   res = qc.check(data, meta);
   const w = { meta, data, qc: res };
+  wPersist = w;
 
   // ---- B109：DOUBLE 检测（窗内两个独立冲击簇）----
   // 合成三轴加速度 g 值，找 >3g 的峰；峰间谷 <1.5g 且间隔 >200ms → DOUBLE
@@ -3407,6 +3433,8 @@ function onWindow(meta, data) {
   updateWinSelector(true);
   updateQcPanel(res);
   updateDiagnosis(w);
+  // [B172] 击球到达即落盘（逐拍 hits + 场次汇总 sessions），不依赖后续 UI/退出流程
+  try { histRecordHit(w, res); } catch (_) {}
   qmRender(w);                  // [B159] SFLP 姿态指标（技术页）
   formRenderThresholds();        // 刷新技术视图里的生效门限 / K3 基线 / 实测对照
   starPopIfPerfect(w);           // B109：完美击球弹⭐（游戏式鼓励）
@@ -3417,6 +3445,8 @@ function onWindow(meta, data) {
   } catch (err) {
     window.__ntOnWinErr = (err && err.message) ? err.message : String(err);
     log(`[DBG] onWindow 异常: ${err.message}\n${err.stack}`, "log-fail");
+    // [B172] 即使 UI 渲染异常导致本次中断，已收到的击球窗口仍要落盘，不能丢记录
+    try { if (wPersist) histRecordHit(wPersist, res); } catch (_) {}
     return;
   }
 
@@ -8381,27 +8411,383 @@ $("exportPackBtn").addEventListener("click", () => {
 });
 
 // ---------- 页4：家长回顾（只和自己比；零术语、不给排名）----------
-const REVIEW_KEY = "nt_review_v1";
-let shareCanvas = null;      // 最近一次生成的分享卡片（「保存图片」复用）
+// [B172] 击球记录长期存储：
+//   主库 IndexedDB nt_history_db（sessions 按场汇总 + hits 逐拍完整指标，永久保存，无条数上限）
+//   同步镜像 localStorage nt_review_v1（sessions；兼容旧版，IDB 不可用时兜底）
+//   写入前日志 localStorage nt_hist_wal_v1（逐拍同步落盘，IDB 写入成功后移除；启动自动补写）
+//   删除策略：默认永不自动删除；仅当存在 >30 天记录时提示，用户同意后只清理 30 天前的记录；
+//   用户不清理则全部保留。每日/长期报告用 histLoadHits(fromTs,toTs) 按时间范围读取完整逐拍记录。
+// 状态/键已在文件顶部声明（B172），此处只放函数。
 
-function reviewLoad() {
-  const empty = { sessions: [], pb: { maxSpeed: 0, bestStreak: 0, bestRate: 0, balls: 0 } };
+function histOpenDB() {
+  if (histDBP) return histDBP;
+  histDBP = new Promise((resolve, reject) => {
+    if (!histUseIDB) return reject(new Error("no indexedDB"));
+    let rq;
+    try { rq = indexedDB.open(HIST_DB, 1); } catch (e) { return reject(e); }
+    rq.onupgradeneeded = () => {
+      const db = rq.result;
+      if (!db.objectStoreNames.contains(HIST_SESS)) {
+        const st = db.createObjectStore(HIST_SESS, { keyPath: "tag" });
+        st.createIndex("byTs", "ts", { unique: false });
+      }
+      if (!db.objectStoreNames.contains(HIST_HITS)) {
+        const hs = db.createObjectStore(HIST_HITS, { keyPath: "id" });
+        hs.createIndex("byTs", "ts", { unique: false });
+        hs.createIndex("byDay", "day", { unique: false });
+        hs.createIndex("bySession", "sessionTag", { unique: false });
+      }
+    };
+    rq.onsuccess = () => resolve(rq.result);
+    rq.onerror = () => reject(rq.error || new Error("hist_db_open"));
+    rq.onblocked = () => reject(new Error("hist_db_blocked"));
+  }).catch(() => { histUseIDB = false; return null; });
+  return histDBP;
+}
+function histGetAll(store) {
+  return histOpenDB().then(db => {
+    if (!db) return [];
+    return new Promise((res, rej) => {
+      try {
+        const tx = db.transaction(store, "readonly");
+        const rq = tx.objectStore(store).getAll();
+        rq.onsuccess = () => res(rq.result || []);
+        rq.onerror = () => rej(rq.error || new Error("hist_getall"));
+      } catch (e) { rej(e); }
+    });
+  });
+}
+function histPut(store, records) {
+  if (!histUseIDB || !records || !records.length) return Promise.resolve(false);
+  return histOpenDB().then(db => {
+    if (!db) return false;
+    return new Promise(res => {
+      let tx;
+      try { tx = db.transaction(store, "readwrite"); } catch (_) { return res(false); }
+      try {
+        const os = tx.objectStore(store);
+        for (const r of records) os.put(r);
+      } catch (_) { return res(false); }
+      tx.oncomplete = () => res(true);
+      tx.onerror = () => res(false);
+      tx.onabort = () => res(false);
+    });
+  }).catch(() => false);
+}
+function histWalLoad() {
+  try {
+    const a = JSON.parse(localStorage.getItem(HIST_WAL_KEY) || "[]");
+    return Array.isArray(a) ? a.filter(x => x && x.id) : [];
+  } catch (_) { return []; }
+}
+function histWalSave() {
+  try { localStorage.setItem(HIST_WAL_KEY, JSON.stringify(histWal)); } catch (_) {}
+}
+function histWalPush(rec) {
+  if (!rec || !rec.id) return;
+  if (!histWal.some(x => x.id === rec.id)) { histWal.push(rec); histWalSave(); }
+}
+function histWalDrop(id) {
+  const n = histWal.length;
+  histWal = histWal.filter(x => x.id !== id);
+  if (histWal.length !== n) histWalSave();
+}
+function histDayOf(ts) {
+  const d = new Date(ts || Date.now()), p = n => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+function histNum(v, dec) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return null;
+  const p = Math.pow(10, dec == null ? 2 : dec);
+  return Math.round(n * p) / p;
+}
+function histEmpty() {
+  return { sessions: [], pb: { maxSpeed: 0, bestStreak: 0, bestRate: 0, balls: 0 } };
+}
+function histNormalizeSession(r) {
+  if (!r || !r.tag) return null;
+  const o = Object.assign({}, r);
+  o.updatedAt = +o.updatedAt || +o.ts || 0;
+  return o;
+}
+function histLSSave(cache) {
+  try { localStorage.setItem(REVIEW_KEY, JSON.stringify(cache)); } catch (_) {}
+}
+function histLoadLS() {
   try {
     const o = JSON.parse(localStorage.getItem(REVIEW_KEY) || "null");
-    if (!o || !Array.isArray(o.sessions)) return empty;
-    const pb = o.pb || {};
-    return {
-      sessions: o.sessions,
-      pb: { maxSpeed: +pb.maxSpeed || 0, bestStreak: +pb.bestStreak || 0,
-            bestRate: +pb.bestRate || 0, balls: +pb.balls || 0 },
-    };
-  } catch (_) { return empty; }
+    if (!o || !Array.isArray(o.sessions)) return histEmpty();
+    const sessions = o.sessions.map(histNormalizeSession).filter(Boolean)
+      .sort((a, b) => (+a.ts || 0) - (+b.ts || 0));
+    return { sessions, pb: reviewBaseline(sessions) };
+  } catch (_) { return histEmpty(); }
 }
-
+function reviewLoad() {
+  if (!histCache) histCache = histLoadLS();
+  return { sessions: histCache.sessions.slice(), pb: Object.assign({}, histCache.pb) };
+}
 function reviewSave(db) {
-  // 隐私模式 / 配额满时降级：本次仍可用，只是不跨天留存
-  try { localStorage.setItem(REVIEW_KEY, JSON.stringify(db)); } catch (_) {}
+  const sessions = (db.sessions || []).slice().sort((a, b) => (+a.ts || 0) - (+b.ts || 0));
+  histCache = { sessions, pb: reviewBaseline(sessions) };
+  histLSSave(histCache);
 }
+function histPutSession(rec) { return histPut(HIST_SESS, [rec]).catch(() => false); }
+function histPutHit(rec) {
+  return histPut(HIST_HITS, [rec]).then(ok => { if (ok) histWalDrop(rec.id); return ok; });
+}
+// 逐拍完整指标记录（供长期保存、每日/长期报告；不含原始波形大数组）
+function histHitFromWindow(w, res) {
+  const m = (w && w.meta) || {};
+  const q = (w && w.qc) || {};
+  const d = (w && w.diag) || {};
+  const tsRaw = Number(m.tCaptureUtcMs);
+  const recv = (m.receivedAt instanceof Date) ? m.receivedAt.getTime() : Date.parse(m.receivedAt || "");
+  const ts = (Number.isFinite(tsRaw) && tsRaw > 0) ? tsRaw
+           : (Number.isFinite(recv) ? recv : Date.now());
+  const side = (m.strokeFhBh && m.strokeFhBh.side) || "";
+  const sideKey = side === "反手" ? "BH" : (side === "正手" ? "FH" : "");
+  const fr = m.frame || {};
+  const late = m.late || null;
+  const wr = m.wrist || null;
+  const wh = m.whip || null;
+  const vol = m.vol || null;
+  const vt = m.volTier || null;
+  const fm = m.form || null;
+  let faceDeg = null;
+  try {
+    const f = faceDegCourtAt(w, PROTO.WINDOW.T0_INDEX);
+    if (f != null && Number.isFinite(f)) faceDeg = histNum(f, 1);
+  } catch (_) {}
+  const qcCode = q.code || "";
+  const tag = sessionTag();
+  const seq = m.seq != null ? m.seq : 0;
+  const stamp = (m.receivedAt instanceof Date) ? m.receivedAt.getTime() : ts;
+  return {
+    id: `${tag}_${seq}_${stamp}`,
+    ts, day: histDayOf(ts), sessionTag: tag, seq,
+    rawSeq: m.rawSeq != null ? m.rawSeq : null,
+    fwMs: histNum(m.fwMs, 1),
+    tCaptureUtcMs: (Number.isFinite(tsRaw) && tsRaw > 0) ? tsRaw : null,
+    syncQc: m.syncQc || null,
+    device: (typeof btDevice !== "undefined" && btDevice && btDevice.name) || "",
+    qc: qcCode, qcOk: isQcOk(qcCode, m), qcUsable: isQcUsable(qcCode, m),
+    quickClass: m.quickClass != null ? m.quickClass : null,
+    isAnchor: !!m.isAnchor, sessState: m.sessState || "",
+    side, sideKey,
+    speedKmh: histNum(m.speedKmh, 1),
+    frameHit: !!(fr.hit || qcCode === QC.FAIL_FRAME_HIT),
+    frameWide: !!(fr.wideHit || fr.hit || qcCode === QC.FAIL_FRAME_HIT),
+    frameDeg: histNum(fr.deg, 1), frameRatio: histNum(fr.ratio, 2),
+    faceDeg,
+    late: late ? {
+      verdict: late.verdict || "", fwdPos: histNum(late.fwd_pos, 3), fwdMs: histNum(late.fwd_ms, 1),
+      pkVsT0Ms: histNum(late.pk_vs_t0_ms, 1), tRiseMs: histNum(late.t_rise_ms, 1)
+    } : null,
+    wrist: wr ? {
+      active: !!wr.active, evaluable: !!wr.evaluable, uni50: histNum(wr.uni50, 1),
+      pk: histNum(wr.pk, 0), band: wr.band || "", dir: wr.dir || ""
+    } : null,
+    whip: wh ? { evaluable: !!wh.evaluable, score: histNum(wh.score, 1), band: wh.band || null } : null,
+    vol: vol ? {
+      preDeg: histNum(vol.pre_deg, 1), postDeg: histNum(vol.post_deg, 1),
+      preTier: vt ? (vt.pre_tier || "") : "", postTier: vt ? (vt.post_tier || "") : "",
+      confidence: vol.confidence || ""
+    } : null,
+    form: fm ? {
+      preDur: histNum(fm.preDur, 3), postDur: histNum(fm.postDur, 3),
+      ratio: histNum(fm.ratio, 3), trunc: !!fm.trunc
+    } : null,
+    formGood: !!(d.tbVerdict === "有" && d.ftVerdict === "完整"),
+    diag: {
+      alive: !!d.alive, tbVerdict: d.tbVerdict || "", ftVerdict: d.ftVerdict || "",
+      tbScore: histNum(d.tbScore, 3), ftScore: histNum(d.ftScore, 3),
+      tbGate: d.tbGate || "", ftGate: d.ftGate || ""
+    },
+    createdAt: Date.now()
+  };
+}
+function histRecordHit(w, res) {
+  if (!w || w.__histSaved) return;
+  try {
+    const rec = histHitFromWindow(w, res);
+    w.__histSaved = true;
+    histWalPush(rec);       // 同步 WAL：进程随后被杀也能从日志补写
+    reviewCommit();         // 同步写 sessions 镜像 + 异步写 IDB
+    histPutHit(rec).catch(() => {});
+    histUpdateStorageUI();
+  } catch (e) {
+    try { console.warn("[hist] 击球记录保存失败：", e); } catch (_) {}
+  }
+}
+// 按时间范围读取完整逐拍记录（未来每日/长期报告和校验用）
+async function histLoadHits(fromTs, toTs) {
+  const lo = Number.isFinite(+fromTs) ? +fromTs : 0;
+  const hi = Number.isFinite(+toTs) ? +toTs : Number.MAX_SAFE_INTEGER;
+  const db = histUseIDB ? await histOpenDB() : null;
+  if (db) {
+    try {
+      return await new Promise(res => {
+        const tx = db.transaction(HIST_HITS, "readonly");
+        const rq = tx.objectStore(HIST_HITS).index("byTs").getAll(IDBKeyRange.bound(lo, hi));
+        rq.onsuccess = () => res((rq.result || []).sort((a, b) => (+a.ts || 0) - (+b.ts || 0)));
+        rq.onerror = () => res([]);
+      });
+    } catch (_) {}
+  }
+  return histWal.filter(r => (+r.ts || 0) >= lo && (+r.ts || 0) <= hi)
+    .sort((a, b) => (+a.ts || 0) - (+b.ts || 0));
+}
+async function histOldInfo() {
+  const cutoff = Date.now() - HIST_KEEP_DAYS * HIST_DAY_MS;
+  const cur = reviewLoad();
+  const oldSessions = cur.sessions.filter(r => (+r.ts || 0) < cutoff);
+  let oldHits = 0;
+  const db = histUseIDB ? await histOpenDB() : null;
+  if (db) {
+    try {
+      oldHits = await new Promise(res => {
+        const tx = db.transaction(HIST_HITS, "readonly");
+        const rq = tx.objectStore(HIST_HITS).index("byTs").count(IDBKeyRange.upperBound(cutoff, true));
+        rq.onsuccess = () => res(rq.result || 0);
+        rq.onerror = () => res(0);
+      });
+    } catch (_) { oldHits = 0; }
+  }
+  const oldestTs = cur.sessions.reduce((m, r) => {
+    const t = +r.ts || 0;
+    return t && (!m || t < m) ? t : m;
+  }, 0);
+  return {
+    cutoff, oldSessions: oldSessions.length, oldHits,
+    oldCount: oldSessions.length + oldHits,
+    allSessions: cur.sessions.length, allBalls: cur.pb.balls || 0,
+    oldestTs
+  };
+}
+// 只清理超过 30 天的记录；不清则全部保留（无任何自动删除）
+async function histCleanupOld(manual) {
+  const cutoff = Date.now() - HIST_KEEP_DAYS * HIST_DAY_MS;
+  const before = await histOldInfo();
+  if (!before.oldCount) return null;
+  const db = histUseIDB ? await histOpenDB() : null;
+  if (db) {
+    let ok = false;
+    try {
+      await new Promise((res, rej) => {
+        const tx = db.transaction([HIST_SESS, HIST_HITS], "readwrite");
+        const sc = tx.objectStore(HIST_SESS).index("byTs").openCursor(IDBKeyRange.upperBound(cutoff, true));
+        sc.onsuccess = () => { const c = sc.result; if (c) { c.delete(); c.continue(); } };
+        const hc = tx.objectStore(HIST_HITS).index("byTs").openCursor(IDBKeyRange.upperBound(cutoff, true));
+        hc.onsuccess = () => { const c = hc.result; if (c) { c.delete(); c.continue(); } };
+        tx.oncomplete = () => { ok = true; res(); };
+        tx.onerror = () => rej(tx.error || new Error("cleanup_tx"));
+        tx.onabort = () => rej(tx.error || new Error("cleanup_abort"));
+      });
+    } catch (e) { ok = false; }
+    if (!ok) {
+      log("清理旧记录失败，所有记录保持不动", "log-warn");
+      return null;
+    }
+  }
+  const cur = reviewLoad();
+  const kept = cur.sessions.filter(r => !((+r.ts || 0) < cutoff));
+  histCache = { sessions: kept, pb: reviewBaseline(kept) };
+  histLSSave(histCache);
+  const oldWalN = histWal.length;
+  histWal = histWal.filter(r => !((+r.ts || 0) < cutoff));
+  if (histWal.length !== oldWalN) histWalSave();
+  histUpdateStorageUI();
+  log(`已清理 ${before.oldSessions} 次训练 / ${before.oldHits} 拍（超过 ${HIST_KEEP_DAYS} 天）；近 ${HIST_KEEP_DAYS} 天记录保留`, "log-info");
+  if (manual) {
+    try { if (typeof reviewRefreshCurrent === "function") reviewRefreshCurrent(); } catch (_) {}
+  }
+  return { oldSessions: before.oldSessions, oldHits: before.oldHits };
+}
+async function histCheckCleanupPrompt() {
+  if (histPromptBusy) return;
+  let info;
+  try { info = await histOldInfo(); } catch (_) { return; }
+  if (!info.oldCount) return;
+  const today = histDayOf(Date.now());
+  try { if (localStorage.getItem(HIST_PROMPT_KEY) === today) return; } catch (_) {}
+  try { localStorage.setItem(HIST_PROMPT_KEY, today); } catch (_) {}
+  histPromptBusy = true;
+  const msg = `本地已长期保存 ${info.allSessions} 次训练 / ${info.allBalls} 球。\n`
+    + `其中 ${info.oldSessions} 次训练 / ${info.oldHits} 拍已超过 ${HIST_KEEP_DAYS} 天`
+    + (info.oldestTs ? `（最早 ${fmtDay(info.oldestTs)}）` : "") + `。\n\n`
+    + `是否清理超过 ${HIST_KEEP_DAYS} 天的旧记录？\n`
+    + `点「取消」则全部保留，不会自动删除。`;
+  let yes = false;
+  try { yes = confirm(msg); } catch (_) { yes = false; }
+  histPromptBusy = false;
+  if (yes) await histCleanupOld(false);
+}
+function histUpdateStorageUI() {
+  const el = $("histStoreStat"), btn = $("rvClear");
+  if (!el && !btn) return;
+  let cur;
+  try { cur = reviewLoad(); } catch (_) { return; }
+  const cutoff = Date.now() - HIST_KEEP_DAYS * HIST_DAY_MS;
+  const oldS = cur.sessions.filter(r => (+r.ts || 0) < cutoff).length;
+  const oldest = cur.sessions.reduce((m, r) => {
+    const t = +r.ts || 0;
+    return t && (!m || t < m) ? t : m;
+  }, 0);
+  if (el) {
+    el.textContent = cur.sessions.length
+      ? `本地长期记录：${cur.sessions.length} 次训练 · 约 ${cur.pb.balls || 0} 球`
+        + (oldest ? ` · 最早 ${fmtDay(oldest)}` : "")
+        + `（永久保存，仅超过 ${HIST_KEEP_DAYS} 天的 ${oldS} 次训练可手动清理）`
+      : `本地暂无历史训练记录；击球会自动保存，不会因退出 App 丢失（超过 ${HIST_KEEP_DAYS} 天才提示清理）`;
+  }
+  if (btn) {
+    btn.title = oldS ? `仅清理 ${HIST_KEEP_DAYS} 天前的 ${oldS} 次训练及对应击球` : `目前没有超过 ${HIST_KEEP_DAYS} 天的记录`;
+    btn.style.opacity = oldS ? "1" : "0.55";
+  }
+}
+function histInit() {
+  if (histReady) return histReady;
+  histCache = histLoadLS();
+  histWal = histWalLoad();
+  histReady = (async () => {
+    const db = await histOpenDB();
+    if (db) {
+      try {
+        const idbRows = (await histGetAll(HIST_SESS)).map(histNormalizeSession).filter(Boolean);
+        const map = new Map();
+        for (const r of idbRows) map.set(r.tag, r);
+        for (const r of histCache.sessions) {
+          const prev = map.get(r.tag);
+          if (!prev || (+r.updatedAt || 0) >= (+prev.updatedAt || 0)) map.set(r.tag, r);
+        }
+        const sessions = [...map.values()].sort((a, b) => (+a.ts || 0) - (+b.ts || 0));
+        histCache = { sessions, pb: reviewBaseline(sessions) };
+        if (sessions.length) await histPut(HIST_SESS, sessions);   // 迁移旧版 localStorage 记录
+        histLSSave(histCache);
+        if (histWal.length) {                                      // 上次未完成落库的逐拍记录补写
+          const wal = histWal.slice();
+          if (await histPut(HIST_HITS, wal)) {
+            for (const r of wal) histWalDrop(r.id);
+          }
+        }
+      } catch (e) {
+        try { console.warn("[hist] IndexedDB 初始化失败，降级 localStorage：", e); } catch (_) {}
+      }
+    }
+    histUpdateStorageUI();
+    setTimeout(() => { histCheckCleanupPrompt(); }, 1500);
+    try { if (typeof reviewRefreshCurrent === "function") reviewRefreshCurrent(); } catch (_) {}
+  })();
+  return histReady;
+}
+function reviewRefreshCurrent() {
+  try {
+    if ($("page1") && $("page1").classList.contains("active")) reviewRender();
+    else histUpdateStorageUI();
+  } catch (_) {}
+}
+histInit();
 
 function reviewBaseline(list) {
   const pb = { maxSpeed: 0, bestStreak: 0, bestRate: 0, balls: 0 };
@@ -8495,12 +8881,18 @@ function reviewCommit() {
     durMin: +s.durMin.toFixed(1),
   };
   const i = db.sessions.findIndex(x => x.tag === rec.tag);
-  const same = i >= 0 && JSON.stringify(db.sessions[i]) === JSON.stringify(rec);
+  const strip = x => { if (!x) return x; const c = Object.assign({}, x); delete c.updatedAt; delete c.day; return c; };
+  const same = i >= 0 && JSON.stringify(strip(db.sessions[i])) === JSON.stringify(strip(rec));
   if (!same) {
+    rec.updatedAt = Date.now();
+    rec.day = histDayOf(s.ts);
     if (i >= 0) db.sessions[i] = rec; else db.sessions.push(rec);
-    if (db.sessions.length > 200) db.sessions = db.sessions.slice(-200);
+    // [B172] 原 200 条截断已移除：历史永久保存，只有用户确认清理才删除 30 天前记录
+    db.sessions.sort((a, b) => (+a.ts || 0) - (+b.ts || 0));
     db.pb = reviewBaseline(db.sessions);
     reviewSave(db);
+    histPutSession(rec).catch(() => {});
+    histUpdateStorageUI();
   }
   return db;
 }
@@ -8995,15 +9387,31 @@ function shareSave() {
 
 $("shareMake").addEventListener("click", () => shareMake());
 $("shareSave").addEventListener("click", () => shareSave());
-$("rvClear").addEventListener("click", () => {
-  if (!confirm("清空全部历史训练记录？清空后无法恢复（今天这次仍会作为第 1 次重新记录）。")) return;
-  try { localStorage.removeItem(REVIEW_KEY); } catch (_) {}
-  shareCanvas = null;
-  $("shareImg").classList.remove("on");
-  $("shareImg").removeAttribute("src");
-  reviewRender();
-  log("已清空回顾历史", "log-info");
+$("rvClear").addEventListener("click", async () => {
+  // [B172] 只允许清理超过 30 天的记录；近 30 天及未确认清理的全部保留
+  const info = await histOldInfo();
+  if (!info.oldSessions && !info.oldHits) {
+    alert(`目前没有超过 ${HIST_KEEP_DAYS} 天的记录。\n全部记录会继续完整保留，不会自动删除。`);
+    histUpdateStorageUI();
+    return;
+  }
+  const msg = `将清理超过 ${HIST_KEEP_DAYS} 天的旧记录：\n`
+    + `${info.oldSessions} 次训练`
+    + (info.oldHits ? ` / ${info.oldHits} 拍` : "")
+    + (info.oldestTs ? `（最早 ${fmtDay(info.oldestTs)}）` : "")
+    + `。\n近 ${HIST_KEEP_DAYS} 天的记录不受影响；清理后无法恢复。确定清理吗？`;
+  if (!confirm(msg)) return;
+  await histCleanupOld(true);
 });
+
+// [B172] App 退出/切后台/被系统终止前再提交一次当前场次汇总（逐拍已实时写入，不依赖此兜底）
+try {
+  window.addEventListener("pagehide", () => { try { reviewCommit(); } catch (_) {} });
+  window.addEventListener("beforeunload", () => { try { reviewCommit(); } catch (_) {} });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") { try { reviewCommit(); } catch (_) {} }
+  });
+} catch (_) {}
 
 // B124：本次训练汇总已并入首页，需要边打边更新。
 // 只在「打球页可见」且「窗口数变化」时重算，避免空转和逐球重复写本地历史。

@@ -1,5 +1,5 @@
 // Nexttennis V101 Service Worker — app shell cache for offline PWA
-const CACHE = "nexttennis-v110";  // v110：修复甩鞭评分传递、空值显示与统计；旧固件缺姿态/时长的提示与落空态
+const CACHE = "nexttennis-v111";  // v111：B172 击球记录长期持久化（IndexedDB 逐拍 + 场次汇总，30 天后才提示清理）
 const SHELL = [
   "./",
   "./index.html",
