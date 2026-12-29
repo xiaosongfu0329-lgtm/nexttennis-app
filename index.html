@@ -1358,7 +1358,10 @@
 // B162：修打框图标不亮——固件 FRAME_HIT 使 QC=FAIL_FRAME_HIT，被当成"非有效窗"整窗作废。
 //   新增 isQcUsable（打框窗展示有效），打框窗只屏蔽球速，图标/识别项/连击不中断。
 // B163：三段扇面改为按动作相位切分（累计竖直轴转角的极值），fan 改为全程 0..末 且等于三段之和。
-const APP_BUILD = "APP-Step5-B172-20261229";
+const APP_BUILD = "APP-Step5-B173-20261229";
+// [B173] 心跳对时 sync_qc 判据修正：旧判据假设「T0+0.6s±0.5s 到窗」，实测为 0.9~1.5s（尾段+BLE 分片），
+//   正常窗口被大面积标 bad（12-03 27/31），使下游误判对时不可信。改为按物理范围 0.3~5s 判定；
+//   不改 t_capture_utc 的换算公式与字段，不改采集/导出格式。sw.js CACHE nexttennis-v112。
 // [B172] 击球记录长期存储的状态/键提前声明：syncConnDot 等顶层的首次渲染早于存储函数区，
 // 提前初始化可避免 TDZ，并保证首屏就按本地完整历史渲染。
 const REVIEW_KEY = "nt_review_v1";
@@ -5654,8 +5657,13 @@ const hwSync = {
       fw32 = this._base24 + fwMs24;
       utcMs = Math.round(fw32 + this.offsetMs);
     }
-    // 窗口数据结束在 T0+0.5s，加组窗/传输 ≈100ms；偏差超 ±500ms 说明对时不可信
-    const qc = recvAt && Math.abs((recvAt.getTime() - 600) - utcMs) > 500 ? "bad" : "ok";
+    // [B173] 窗口在 T0 后还要攒满后段（名义 +564ms）才结束、再分片传输：实测「T0→整窗交付」
+    // 约 0.9~1.5s（11-10 起各场中位 0.88~1.03s，最慢 1.36s）。旧判据按 0.6s±0.5s 把正常窗口
+    // 大面积标 bad（12-03 场 27/31 bad），下游据此误判「对时不可信 / T0 对不上」。
+    // 新判据只看物理可能范围：到达必须晚于 T0 至少 0.3s（否则说明时基/4.66h 回绕错），
+    // 且不超过 5s（超时说明 offset 已坏）。
+    const lat = recvAt ? (recvAt.getTime() - utcMs) : 0;
+    const qc = recvAt && (lat < 300 || lat > 5000) ? "bad" : "ok";
     return { fw32, utcMs, qc };
   },
 

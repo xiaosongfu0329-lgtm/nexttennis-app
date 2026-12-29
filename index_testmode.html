@@ -5024,8 +5024,13 @@ const hwSync = {
       fw32 = this._base24 + fwMs24;
       utcMs = Math.round(fw32 + this.offsetMs);
     }
-    // 窗口数据结束在 T0+0.5s，加组窗/传输 ≈100ms；偏差超 ±500ms 说明对时不可信
-    const qc = recvAt && Math.abs((recvAt.getTime() - 600) - utcMs) > 500 ? "bad" : "ok";
+    // [B173] 窗口在 T0 后还要攒满后段（名义 +564ms）才结束、再分片传输：实测「T0→整窗交付」
+    // 约 0.9~1.5s（11-10 起各场中位 0.88~1.03s，最慢 1.36s）。旧判据按 0.6s±0.5s 把正常窗口
+    // 大面积标 bad（12-03 场 27/31 bad），下游据此误判「对时不可信 / T0 对不上」。
+    // 新判据只看物理可能范围：到达必须晚于 T0 至少 0.3s（否则说明时基/4.66h 回绕错），
+    // 且不超过 5s（超时说明 offset 已坏）。
+    const lat = recvAt ? (recvAt.getTime() - utcMs) : 0;
+    const qc = recvAt && (lat < 300 || lat > 5000) ? "bad" : "ok";
     return { fw32, utcMs, qc };
   },
 
