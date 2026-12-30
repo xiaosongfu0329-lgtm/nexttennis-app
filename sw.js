@@ -1,5 +1,5 @@
 // Nexttennis V101 Service Worker — app shell cache for offline PWA
-const CACHE = "nexttennis-v112";  // v112：B173 心跳对时 sync_qc 判据修正（按物理到达延迟 0.3~5s判定）
+const CACHE = "nexttennis-v113";  // v113：B174 基线按人+球拍隔离、打墙独立基线与轻球屏蔽、报告下载提示目录
 const SHELL = [
   "./",
   "./index.html",
@@ -22,6 +22,7 @@ const SHELL = [
   "./training.html?embed=1&v=20261226b",
   "./training.html?embed=1&v=20261227a",
   "./training.html?embed=1&v=20261229a",
+  "./training.html?embed=1&v=20261230a",
   "./racket_model.js",
   "./vendor/three.min.js",
   "./vendor/GLTFLoader.js",

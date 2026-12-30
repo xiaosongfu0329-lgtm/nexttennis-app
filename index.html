@@ -1316,6 +1316,9 @@
         <option value="26">26 英寸</option>
         <option value="27">27 英寸</option>
       </select></div>
+    <div class="form-row"><label for="pRacketName">球拍名称/编号</label>
+      <input id="pRacketName" type="text" maxlength="16" placeholder="如 橙色拍 / 拍1（换拍请改这里）" /></div>
+    <div style="font-size:11px;color:#8ea3b8;line-height:1.5;margin:-2px 0 4px">基线按「球员 + 球拍」分别保存；换球拍时修改此处，基线会自动切换到对应球拍，不会混用。</div>
     <div class="actions" style="margin-top:10px">
       <button id="pModalSave" class="primary">保存</button>
       <button id="pModalCancel" class="chip">取消</button>
@@ -1358,7 +1361,10 @@
 // B162：修打框图标不亮——固件 FRAME_HIT 使 QC=FAIL_FRAME_HIT，被当成"非有效窗"整窗作废。
 //   新增 isQcUsable（打框窗展示有效），打框窗只屏蔽球速，图标/识别项/连击不中断。
 // B163：三段扇面改为按动作相位切分（累计竖直轴转角的极值），fan 改为全程 0..末 且等于三段之和。
-const APP_BUILD = "APP-Step5-B173-20261229";
+const APP_BUILD = "APP-Step5-B174-20261230";
+// [B174] ① 基线按「球员 + 球拍」分别存储（资料新增球拍名称/编号，换拍即切换对应基线，不混用）；
+//   ② 打墙训练强制开启轻球屏蔽（<40 km/h 丢弃，不再放宽到 20），打墙基线独立记录；
+//   ③ 训练报告下载完成后提示并显示保存目录。sw.js CACHE nexttennis-v113。
 // [B173] 心跳对时 sync_qc 判据修正：旧判据假设「T0+0.6s±0.5s 到窗」，实测为 0.9~1.5s（尾段+BLE 分片），
 //   正常窗口被大面积标 bad（12-03 27/31），使下游误判对时不可信。改为按物理范围 0.3~5s 判定；
 //   不改 t_capture_utc 的换算公式与字段，不改采集/导出格式。sw.js CACHE nexttennis-v112。
@@ -3275,8 +3281,8 @@ function onWindow(meta, data) {
     if (!gatedWhy) {
       try {
         const sg = estimateSpeed(data);
-        // 打墙训练球较轻：低速屏蔽门限从 40 降到 20 km/h
-        const slowGate = activeTrainingMode() === "wall" ? 20 : 40;
+        // [B174] 轻球屏蔽必须开启：正常训练与打墙训练统一按 40 km/h 门限丢弃低速轻球
+        const slowGate = 40;
         if (sg && Number.isFinite(sg.kmh) && sg.kmh < slowGate) gatedWhy = "slow:" + sg.kmh.toFixed(0) + ":" + slowGate;
       } catch (e) {}
     }
@@ -6657,7 +6663,37 @@ function setDevName(name) {
   const p = sensorName(nm);
   el.textContent = p ? `${nm} · ${p}` : nm;
   applySensorProfile(nm);
+  migrateLegacyTrainingBaseline();
   homeRender();
+}
+// [B174] 旧版单条基线没有球拍维度：在当前球员+球拍首次确定时绑定一次并写迁移标记，
+// 之后换球拍不会再复用这条旧基线，避免跨球拍混用。
+function migrateLegacyTrainingBaseline() {
+  try {
+    if (localStorage.getItem("nt_training_baseline_v1_migrated")) return;
+    const legacy = JSON.parse(localStorage.getItem("nt_training_baseline_v1") || "null");
+    if (!legacy || typeof legacy !== "object") return;
+    const pi = homePlayerInfo();
+    if (!pi.name || pi.name === "球员") return;
+    const lp = String(legacy.playerName || "").trim().replace(/\s+/g, " ") || "未署名";
+    const cp = String(pi.name || "").trim().replace(/\s+/g, " ") || "未署名";
+    const lr = String(legacy.racketLabel || legacy.racketName || "").trim();
+    if (lp !== cp || (lr && lr !== trRacketLabel(pi))) return;
+    const key = trBaselineScopeKey(pi, "action");
+    let items = {};
+    try {
+      const raw = JSON.parse(localStorage.getItem("nt_training_baselines_v2") || "null");
+      if (raw && raw.items && typeof raw.items === "object") items = raw.items;
+    } catch (_) {}
+    if (!items[key]) {
+      items[key] = Object.assign({}, legacy, {
+        ver: 2, mode: "action", racketName: pi.racketName || "", racketIn: pi.racketIn || 0,
+        racketLabel: trRacketLabel(pi), scopeKey: key
+      });
+      localStorage.setItem("nt_training_baselines_v2", JSON.stringify({ ver: 2, items: items }));
+    }
+    localStorage.setItem("nt_training_baseline_v1_migrated", key);
+  } catch (_) {}
 }
 function applySensorProfile(id) {
   const p = sensorProfiles[id];
@@ -6674,7 +6710,8 @@ function renderSensorList() {
   box.innerHTML = DEV_LIST.map(id => {
     const p = sensorProfiles[id] || {};
     const bits = [p.height ? p.height + " cm" : "", p.age ? p.age + " 岁" : "",
-                  p.level || "", p.racketIn ? p.racketIn + " 英寸" : ""]
+                  p.level || "", p.racketIn ? p.racketIn + " 英寸" : "",
+                  p.racketName ? "拍:" + p.racketName : ""]
       .filter(Boolean).join(" · ");
     return `<button type="button" class="sensor-item" data-sensor="${id}">`
       + `<span class="sid">${id}</span>`
@@ -6692,6 +6729,7 @@ function pModalOpen(id) {
   $("pAge").value = p.age || "";
   $("pLevel").value = p.level || "";
   $("pRacket").value = p.racketIn ? String(p.racketIn) : "";
+  $("pRacketName").value = p.racketName || "";
   $("pModal").hidden = false;
   $("pName").focus();
 }
@@ -6707,13 +6745,17 @@ $("pModalSave").addEventListener("click", () => {
   const a = Number($("pAge").value) || 0;
   const lv = $("pLevel").value;
   const rk = Number($("pRacket").value) || 0;
-  sensorProfiles[pModalId] = { name: nm, height: h, age: a, level: lv, racketIn: rk };
+  const rname = ($("pRacketName").value || "").trim();
+  sensorProfiles[pModalId] = { name: nm, height: h, age: a, level: lv, racketIn: rk, racketName: rname };
   sensorProfilesSave();
   $("pModal").hidden = true;
   renderSensorList();
-  // 已连的正是这台，芯片名字与门限参数同步
+  // 已连的正是这台，芯片名字与门限参数同步；同时立刻通知训练页切换「人 + 球拍」基线
   const cur = ($("devName").textContent || "").trim();
-  if (cur.includes(pModalId)) setDevName(pModalId);
+  if (cur.includes(pModalId)) {
+    setDevName(pModalId);
+    try { postTrainingConn(); } catch (_) {}
+  }
 });
 renderSensorList();
 
@@ -7985,11 +8027,13 @@ async function saveBlobFile(blob, filename, mime) {
       try { where = br.saveEnd(0); } catch (_) { where = br.saveEnd(); }
       if (!where) throw new Error("文件校验未通过，已删除");
       const w = where || "下载目录";
+      window.__lastSaveInfo = { ok: true, filename: filename, where: w, via: "native" };
       log(`已保存 ${filename} → ${w}`, "log-info");
       flashMsg(`已保存 ${filename}\n→ ${w}`);
       try { br.toast && br.toast(`已保存 ${filename}`); } catch (e) {}
       return true;
     } catch (e) {
+      window.__lastSaveInfo = { ok: false, filename: filename, where: "", via: "native", error: e.message };
       log(`保存失败：${e.message}`, "log-warn");
       flashMsg(`保存失败：${e.message}`, true);
       try { br.toast && br.toast(`保存失败：${e.message}`); } catch (e2) {}
@@ -8005,6 +8049,7 @@ async function saveBlobFile(blob, filename, mime) {
   a.download = filename;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  window.__lastSaveInfo = { ok: true, filename: filename, where: "浏览器默认下载目录（系统「下载」/ Downloads）", via: "browser" };
   return true;
 }
 
@@ -8923,7 +8968,20 @@ function homePlayerInfo() {
     name: name || "球员",
     age: p.age || FORM.profile.age || null,
     racketIn: p.racketIn || FORM.profile.racketIn || null,
+    racketName: String(p.racketName || "").trim(),
   };
+}
+function trRacketLabel(pi) {
+  const rn = String((pi && pi.racketName) || "").trim();
+  const ri = pi && pi.racketIn ? Math.round(Number(pi.racketIn)) : 0;
+  return rn ? (rn + (ri ? "（" + ri + "寸）" : "")) : (ri ? "默认球拍（" + ri + "寸）" : "默认球拍");
+}
+function trBaselineScopeKey(pi, mode) {
+  const person = String((pi && pi.name) || "").trim().replace(/\s+/g, " ") || "未署名";
+  const rk = String((pi && pi.racketName) || "").trim().replace(/\s+/g, " ");
+  const ri = pi && pi.racketIn ? String(Math.round(Number(pi.racketIn))) : "";
+  const racket = rk ? (rk + (ri ? "|" + ri + "寸" : "")) : (ri ? "默认|" + ri + "寸" : "默认");
+  return person + "||" + racket + (mode === "wall" ? "||wall" : "");
 }
 function homeConnInfo() {
   const badge = $("connStatus");
@@ -8956,9 +9014,21 @@ function homeBaseSpeed(s, db) {
   return n ? sum / n : null;
 }
 function trainingBaselineLoad() {
+  // [B174] 只读取当前「球员 + 球拍」对应的动作训练基线；旧版单条基线仅在同一球员且未迁移时兜底
   try {
-    const b = JSON.parse(localStorage.getItem("nt_training_baseline_v1") || "null");
-    return b && typeof b === "object" ? b : null;
+    const pi = homePlayerInfo();
+    const key = trBaselineScopeKey(pi, "action");
+    const raw = JSON.parse(localStorage.getItem("nt_training_baselines_v2") || "null");
+    const items = raw && raw.items && typeof raw.items === "object" ? raw.items : {};
+    if (items[key]) return items[key];
+    const legacy = JSON.parse(localStorage.getItem("nt_training_baseline_v1") || "null");
+    if (legacy && typeof legacy === "object") {
+      const lp = String(legacy.playerName || "").trim().replace(/\s+/g, " ") || "未署名";
+      const cp = String(pi.name || "").trim().replace(/\s+/g, " ") || "未署名";
+      const lr = String(legacy.racketLabel || legacy.racketName || "").trim();
+      if (pi.name && lp === cp && !localStorage.getItem("nt_training_baseline_v1_migrated") && (!lr || lr === trRacketLabel(pi))) return legacy;
+    }
+    return null;
   } catch (_) { return null; }
 }
 function homeGroupNo(s, db) {
@@ -8998,7 +9068,8 @@ function homeRender() {
   const bits = [];
   if (pi.age) bits.push(`${Math.round(pi.age)} 岁`);
   bits.push("右手");
-  if (pi.racketIn) bits.push(`球拍 ${Math.round(pi.racketIn)} 寸`);
+  if (pi.racketName) bits.push(`球拍 ${pi.racketName}${pi.racketIn ? " " + Math.round(pi.racketIn) + "寸" : ""}`);
+  else if (pi.racketIn) bits.push(`球拍 ${Math.round(pi.racketIn)} 寸`);
   if (bits.length === 1) bits.push("档案未设置");
   homeSet("pMeta", bits.join(" · "));
 
@@ -9024,7 +9095,7 @@ function homeRender() {
       const fDesc = trBase.faceMedian != null && Number.isFinite(Number(trBase.faceMedian))
         ? (() => { const fn = Math.round(Number(trBase.faceMedian)); return (fn > 0 ? "+" : "") + fn + "°（" + (Math.abs(fn) <= 5 ? "方正" : (fn > 0 ? "打开" : "关闭")) + "）"; })()
         : "|角| " + Math.round(trBase.faceAbsMedian || 0) + "°";
-      baseEl.title = `个人基线 · ${trBase.date || ""} · ${trBase.playerName || "未署名"}｜均速 ${Math.round(trBaseSpeed || 0)} km/h · 早引拍 ${Math.round(trBase.earlyMs || 0)} ms · 甜区 ${Math.round((trBase.sweetRate || 0) * 100)}% · 拍面中位 ${fDesc}`;
+      baseEl.title = `个人基线 · ${trBase.date || ""} · ${trBase.playerName || "未署名"}${trBase.racketLabel ? " · " + trBase.racketLabel : ""}｜均速 ${Math.round(trBaseSpeed || 0)} km/h · 早引拍 ${Math.round(trBase.earlyMs || 0)} ms · 甜区 ${Math.round((trBase.sweetRate || 0) * 100)}% · 拍面中位 ${fDesc}`;
     }
   } else {
     homeSet("baseSpeed", base ? `基线均速 ${Math.round(base)} km/h` : "基线均速 —");
@@ -10858,6 +10929,8 @@ function trainingConnPayload() {
     build: "20261220m",
     playerName: pi.name || "",
     playerMeta: (($("pMeta") || {}).textContent || ""),
+    playerRacketName: pi.racketName || "",
+    playerRacketIn: pi.racketIn || 0,
     via: "parent",
     err: window.__ntOnWinErr || "",
     at: Date.now()
@@ -10875,6 +10948,10 @@ function postTrainingConn() {
         pct: payload.pct,
         build: payload.build,
         host: true,
+        playerName: payload.playerName,
+        playerMeta: payload.playerMeta,
+        playerRacketName: payload.playerRacketName,
+        playerRacketIn: payload.playerRacketIn,
         at: payload.at
       }));
     } catch (_) {}
@@ -10887,7 +10964,7 @@ function openTraining() {
   const ov = $("trainingOverlay"), fr = $("trainingFrame");
   if (!ov || !fr) return;
   const src = fr.getAttribute("src");
-  if (!src || src === "about:blank") fr.src = "training.html?embed=1&v=20261229a";
+  if (!src || src === "about:blank") fr.src = "training.html?embed=1&v=20261230a";
   ov.hidden = false;
   trainingWallMode = false;
   trainingMode = "action";

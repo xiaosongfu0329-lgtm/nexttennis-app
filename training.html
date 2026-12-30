@@ -638,8 +638,9 @@
     font-size: 9.5px; padding: 4px 2px; border-radius: 0; text-align: center; }
   #hmToast { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%);
              background: rgba(10,18,26,.94); border: 1px solid rgba(163,230,53,.4);
-             color: #D9F99D; padding: 8px 14px; border-radius: 999px; font-size: 12px;
-             opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 9999; white-space: nowrap; }
+             color: #D9F99D; padding: 8px 14px; border-radius: 16px; font-size: 12px;
+             max-width: 88vw; text-align: center; line-height: 1.45; white-space: normal;
+             opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 9999; }
   #hmToast.on { opacity: 1; }
   @media (max-width: 360px) {
     .hm-gauge { width: 154px; height: 154px; }
@@ -841,7 +842,7 @@
     <!-- 个人全指标基线（30 球建立，记录日期与姓名，跨天保留） -->
     <div class="tr-basecard" id="trBaseCard">
       <div class="tr-base-main">
-        <span class="tr-base-k">个人基线</span>
+        <span class="tr-base-k" id="trBaseK">个人基线</span>
         <b id="trBaseInfo">未建立 · 打 30 球生成全部指标</b>
       </div>
       <button class="tr-base-btn" id="trBaseBtn" type="button">建立基线</button>
@@ -1307,9 +1308,13 @@ statRing($("statWhip"), null, 0, 100);
     project: "early", groupSize: 30, shots: [], paused: false, dayBalls: 0, demo: true,
     baselines: {}, targets: {}, groups: { early: 1, sweet: 1, face: 1, wall: 1 },
     baselineRecord: null, baselineCollecting: false, dayGroups: [], dayShots: [], playerName: "",
+    racketName: "", racketIn: 0, wallBaselineRecord: null, wallBaselineCollecting: false, baselineContextKey: "",
     bridgeShots: 0, bridgeMsgAt: 0, bridgeConn: false, bridgeBuild: "", bridgeHostAt: 0, bridgeHostBuild: "", bridgeParentHost: false, bridgeParentErr: "", lastDiag: "", bridgeSeen: []
   };
   const BASELINE_KEY = "nt_training_baseline_v1";
+  // [B174] 基线按「球员 + 球拍 + 训练模式」分别存储；旧版单条 key 仅作一次性迁移兼容
+  const BASELINE_MAP_KEY = "nt_training_baselines_v2";
+  const BASELINE_LEGACY_MARK = "nt_training_baseline_v1_migrated";
   // 早引拍：正式门限等基线数据定档；演示暂用「基线中位 +20ms」
   const TARGET_DELTA = 20;
   // 打墙：固定 100 球一组；连续数按 3 秒间隔统计；目标为演示暂定
@@ -1363,14 +1368,80 @@ statRing($("statWhip"), null, 0, 100);
     const n = Math.round(a);
     return (n > 0 ? "+" : "") + n + "°（" + faceKind(n) + "）";
   }
-  function loadBaselineRecord() {
+  function normPersonName(v) {
+    return String(v || "").trim().replace(/\s+/g, " ") || "未署名";
+  }
+  function currentRacketLabel() {
+    const rn = String(state.racketName || "").trim().replace(/\s+/g, " ");
+    const ri = state.racketIn ? Math.round(Number(state.racketIn)) : 0;
+    return rn ? (rn + (ri ? "（" + ri + "寸）" : "")) : (ri ? "默认球拍（" + ri + "寸）" : "默认球拍");
+  }
+  // 与 index.html 的 trBaselineScopeKey 保持同一格式，确保首页与训练页读到同一条基线
+  function baselineScopeKey(mode) {
+    const person = normPersonName(state.playerName);
+    const rk = String(state.racketName || "").trim().replace(/\s+/g, " ");
+    const ri = state.racketIn ? String(Math.round(Number(state.racketIn))) : "";
+    const racket = rk ? (rk + (ri ? "|" + ri + "寸" : "")) : (ri ? "默认|" + ri + "寸" : "默认");
+    return person + "||" + racket + (mode === "wall" ? "||wall" : "");
+  }
+  function loadBaselineMap() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(BASELINE_MAP_KEY) || "null");
+      if (raw && raw.items && typeof raw.items === "object") return raw.items;
+      if (raw && typeof raw === "object" && !raw.items) return raw;
+    } catch (_) {}
+    return {};
+  }
+  function saveBaselineMap(items) {
+    try { localStorage.setItem(BASELINE_MAP_KEY, JSON.stringify({ ver: 2, items: items })); } catch (_) {}
+  }
+  function loadLegacyBaseline() {
     try {
       const b = JSON.parse(localStorage.getItem(BASELINE_KEY) || "null");
       return b && typeof b === "object" ? b : null;
     } catch (_) { return null; }
   }
+  function loadBaselineRecord(mode) {
+    const m = mode === "wall" ? "wall" : "action";
+    const key = baselineScopeKey(m);
+    const items = loadBaselineMap();
+    if (items[key]) return items[key];
+    // 旧版单条基线没有球拍维度：只在同一球员、且尚未迁移时归到当前球拍一次，绝不跨人/跨拍复用
+    if (m === "action") {
+      try {
+        if (!localStorage.getItem(BASELINE_LEGACY_MARK)) {
+          const legacy = loadLegacyBaseline();
+          if (legacy && state.playerName) {
+            const lp = normPersonName(legacy.playerName);
+            const cp = normPersonName(state.playerName);
+            const lr = String(legacy.racketLabel || legacy.racketName || "").trim();
+            if (lp === cp && (!lr || lr === currentRacketLabel())) {
+              const migrated = Object.assign({}, legacy, {
+                ver: 2, mode: "action",
+                racketName: String(state.racketName || "").trim(),
+                racketIn: state.racketIn || 0,
+                racketLabel: currentRacketLabel(),
+                scopeKey: key
+              });
+              items[key] = migrated;
+              saveBaselineMap(items);
+              try { localStorage.setItem(BASELINE_LEGACY_MARK, key); } catch (_) {}
+              return migrated;
+            }
+          }
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
   function applyBaselineRecord(rec) {
-    if (!rec || typeof rec !== "object") return;
+    if (!rec || typeof rec !== "object") {
+      // 没有对应基线时必须清空旧基线，防止换人/换拍后继续沿用上一个基线
+      state.baselineRecord = null;
+      state.baselines = {};
+      state.targets = {};
+      return;
+    }
     state.baselineRecord = rec;
     state.baselines = {
       early: { ms: Number(rec.earlyMs) || 0, speed: Number(rec.speedAvg) || 0, n: rec.n || 30 },
@@ -1383,14 +1454,54 @@ statRing($("statWhip"), null, 0, 100);
       face: { kind: "angle", value: 15 }
     };
   }
-  function saveBaselineRecord(rec) {
-    state.baselineRecord = rec;
-    try { localStorage.setItem(BASELINE_KEY, JSON.stringify(rec)); } catch (_) {}
-    applyBaselineRecord(rec);
-    try { if (EMBED && window.parent) window.parent.postMessage({ type: "training-baseline", baseline: rec }, "*"); } catch (_) {}
+  function applyWallBaselineRecord(rec) {
+    state.wallBaselineRecord = (rec && typeof rec === "object") ? rec : null;
   }
-  function isBaselineGroup() { return !state.baselineRecord || state.baselineCollecting; }
-  applyBaselineRecord(loadBaselineRecord());
+  function saveBaselineRecord(rec) {
+    const mode = (state.mode === "wall" || rec.mode === "wall") ? "wall" : "action";
+    const key = baselineScopeKey(mode);
+    rec.ver = 2;
+    rec.mode = mode;
+    rec.racketName = String(state.racketName || "").trim();
+    rec.racketIn = state.racketIn || 0;
+    rec.racketLabel = currentRacketLabel();
+    rec.scopeKey = key;
+    const items = loadBaselineMap();
+    items[key] = rec;
+    saveBaselineMap(items);
+    if (mode === "wall") state.wallBaselineRecord = rec;
+    else applyBaselineRecord(rec);
+    try { if (EMBED && window.parent) window.parent.postMessage({ type: "training-baseline", baseline: rec, mode: mode }, "*"); } catch (_) {}
+  }
+  function isBaselineGroup() {
+    if (state.mode === "wall") return !state.wallBaselineRecord || state.wallBaselineCollecting;
+    return !state.baselineRecord || state.baselineCollecting;
+  }
+  function reloadBaselineForCurrentContext() {
+    applyBaselineRecord(loadBaselineRecord("action"));
+    applyWallBaselineRecord(loadBaselineRecord("wall"));
+    state.baselineContextKey = baselineScopeKey("action");
+  }
+  function applyProfileIdentityChange() {
+    const newKey = baselineScopeKey("action");
+    if (state.baselineContextKey === newKey) return;
+    const hadShots = state.shots.length > 0;
+    const hadCollecting = state.baselineCollecting || state.wallBaselineCollecting;
+    if (hadShots || hadCollecting) {
+      resetGroupState();
+      state.baselineCollecting = false;
+      state.wallBaselineCollecting = false;
+      state.wallStreak = 0;
+      state.wallLongest = 0;
+      state.wallLastAt = 0;
+      state.wallLast = null;
+    }
+    reloadBaselineForCurrentContext();
+    refreshBaseCard();
+    refresh();
+    if (hadShots) toast("已切换球员/球拍 · 基线已切换，本组重新开始");
+  }
+  reloadBaselineForCurrentContext();
 
   // ---- 弹层：本组成绩 / 基线建立 / 今日完整报告 ----
   let lastDayReport = null;
@@ -1439,13 +1550,14 @@ statRing($("statWhip"), null, 0, 100);
   }
 
   let toastTimer = null;
-  function toast(msg) {
+  function toast(msg, ms) {
     const el = $("hmToast");
     if (!el) return;
     el.textContent = msg;
+    el.style.whiteSpace = "pre-line";
     el.classList.add("on");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove("on"), 1800);
+    toastTimer = setTimeout(() => el.classList.remove("on"), Math.max(1200, Number(ms) || 1800));
   }
 
   function currentProject() { return PROJECTS[state.project]; }
@@ -1527,46 +1639,63 @@ statRing($("statWhip"), null, 0, 100);
     };
   }
 
-  function buildBaselineRecord(shots) {
-    const sp = summarizeShots(shots, "baseline");
+  function buildBaselineRecord(shots, mode) {
+    const m = mode === "wall" ? "wall" : "action";
+    const sp = summarizeShots(shots, m === "wall" ? "wall" : "baseline");
     const dc = dateCN();
     const rec = {
-      ver: 1, ts: Date.now(), date: dc.full, dateShort: dc.short,
-      playerName: state.playerName || "未署名", n: sp.balls,
+      ver: 2, mode: m, ts: Date.now(), date: dc.full, dateShort: dc.short,
+      playerName: normPersonName(state.playerName), racketName: String(state.racketName || "").trim(),
+      racketIn: state.racketIn || 0, racketLabel: currentRacketLabel(), scopeKey: baselineScopeKey(m),
+      n: sp.balls,
       speedAvg: r1(sp.avgSpeed), speedMax: r1(sp.maxSpeed), earlyMs: r1(sp.earlyMs),
       sweetRate: Math.round(sp.sweetRate * 1000) / 1000,
       faceAbsMedian: r1(sp.faceAbsMedian), faceMedian: r1(sp.faceMedian), faceRate: Math.round(sp.faceRate * 1000) / 1000,
       faceCnt: sp.faceCnt, preAvg: r1(sp.preAvg), postAvg: r1(sp.postAvg), whipAvg: r1(sp.whipAvg)
     };
+    if (m === "wall") {
+      rec.longest = state.wallLongest;
+      rec.wallVariant = state.wallVariant;
+    }
     return { rec, summary: sp };
   }
 
   function refreshBaseCard() {
     const card = $("trBaseCard"), info = $("trBaseInfo"), btn = $("trBaseBtn");
+    const wall = state.mode === "wall";
+    const kEl = $("trBaseK");
+    if (kEl) kEl.textContent = wall ? "打墙基线" : "个人基线";
+    const b = wall ? state.wallBaselineRecord : state.baselineRecord;
     const collecting = isBaselineGroup();
+    const rk = (b && b.racketLabel) || currentRacketLabel();
+    const who = state.playerName || "未署名";
     if (card) card.classList.toggle("collecting", collecting);
     if (collecting) {
-      if (info) info.textContent = state.baselineRecord
-        ? `重建基线中 ${state.shots.length}/${state.groupSize} 球 · 打满生成全部指标`
-        : `未建立基线 · 打满 ${state.groupSize} 球生成全部指标（${state.shots.length}/${state.groupSize}）`;
-      if (btn) btn.textContent = state.baselineRecord ? "取消" : "建立基线";
+      if (info) info.textContent = wall
+        ? (b ? `重建打墙基线中 ${state.shots.length}/${state.groupSize} 球 · 打满生成打墙基线（${who} · ${rk}）`
+             : `未建立打墙基线 · 打满 ${state.groupSize} 球生成打墙基线（${state.shots.length}/${state.groupSize} · ${who} · ${rk}）`)
+        : (b ? `重建基线中 ${state.shots.length}/${state.groupSize} 球 · 打满生成全部指标（${who} · ${rk}）`
+             : `未建立基线 · 打满 ${state.groupSize} 球生成全部指标（${state.shots.length}/${state.groupSize} · ${who} · ${rk}）`);
+      if (btn) btn.textContent = b ? "取消" : (wall ? "建立打墙基线" : "建立基线");
     } else {
-      const b = state.baselineRecord;
-      if (info) info.textContent = `${b.date || "—"} · ${b.playerName || "未署名"} ｜ 均速 ${Math.round(b.speedAvg || 0)} km/h · 早引拍 ${Math.round(b.earlyMs || 0)} ms · 甜区 ${Math.round((b.sweetRate || 0) * 100)}% · 拍面中位 ${b.faceMedian != null ? faceSigned(b.faceMedian) : "|角| " + Math.round(b.faceAbsMedian || 0) + "°"}`;
-      if (btn) btn.textContent = "重建基线";
+      if (info) info.textContent = wall
+        ? `${b.date || "—"} · ${b.playerName || who} · ${rk} ｜ 打墙均速 ${Math.round(b.speedAvg || 0)} km/h · 最长连续 ${b.longest != null ? b.longest : (b.bestStreak || "—")} 拍 · 甜区 ${Math.round((b.sweetRate || 0) * 100)}%`
+        : `${b.date || "—"} · ${b.playerName || who} · ${rk} ｜ 均速 ${Math.round(b.speedAvg || 0)} km/h · 早引拍 ${Math.round(b.earlyMs || 0)} ms · 甜区 ${Math.round((b.sweetRate || 0) * 100)}% · 拍面中位 ${b.faceMedian != null ? faceSigned(b.faceMedian) : "|角| " + Math.round(b.faceAbsMedian || 0) + "°"}`;
+      if (btn) btn.textContent = wall ? "重建打墙基线" : "重建基线";
     }
     const infoEl = $("trBaseInfo");
-    if (infoEl && state.baselineRecord) {
-      const b = state.baselineRecord;
-      infoEl.title = `个人基线 · ${b.date || ""} · ${b.playerName || ""}｜均速 ${Math.round(b.speedAvg || 0)} km/h · 早引拍 ${Math.round(b.earlyMs || 0)} ms · 甜区 ${Math.round((b.sweetRate || 0) * 100)}% · 拍面方正/打开/关闭 ${b.faceCnt ? b.faceCnt.square + "/" + b.faceCnt.open + "/" + b.faceCnt.close : "—"}`;
+    if (infoEl) {
+      infoEl.title = b
+        ? `${wall ? "打墙基线" : "个人基线"} · ${b.date || ""} · ${b.playerName || ""} · ${rk}｜均速 ${Math.round(b.speedAvg || 0)} km/h${wall ? " · 最长连续 " + (b.longest != null ? b.longest : (b.bestStreak || "—")) + " 拍" : " · 早引拍 " + Math.round(b.earlyMs || 0) + " ms"} · 甜区 ${Math.round((b.sweetRate || 0) * 100)}%`
+        : `${wall ? "打墙基线" : "个人基线"}未建立 · ${who} · ${rk}`;
     }
   }
 
-  // 打满 30 球：一次建立全部指标基线（记录日期、人名，跨天持久化）
+  // 打满 30 球：一次建立全部指标基线（记录日期、人名、球拍，按人+拍跨天持久化）
   function completeBaseline() {
     if (state.shots.length < state.groupSize) return false;
     const shots = state.shots.slice();
-    const { rec, summary } = buildBaselineRecord(shots);
+    const { rec, summary } = buildBaselineRecord(shots, "action");
     state.dayShots.push(...shots);
     state.dayGroups.push({ kind: "baseline", name: "建立基线", project: state.project, ...summary });
     saveBaselineRecord(rec);
@@ -1575,17 +1704,61 @@ statRing($("statWhip"), null, 0, 100);
     resetGroupState();
     refresh();
     refreshBaseCard();
-    toast(`基线已建立 · ${rec.n} 球 · ${rec.date} · ${rec.playerName}`);
+    toast(`基线已建立 · ${rec.n} 球 · ${rec.date} · ${rec.playerName} · ${rec.racketLabel}`);
     const body = `<div class="tr-rp-sec">基线信息</div>
-      <div class="tr-rp-row"><span>日期 / 姓名</span><span>${rec.date} · ${rec.playerName}</span></div>`
+      <div class="tr-rp-row"><span>日期 / 姓名 / 球拍</span><span>${rec.date} · ${rec.playerName} · ${rec.racketLabel}</span></div>`
       + summaryHtml(summary)
       + `<div class="tr-rp-sec">全指标基线</div>
       <div class="tr-rp-row"><span>均速</span><span>${Math.round(rec.speedAvg)} km/h</span></div>
       <div class="tr-rp-row"><span>早引拍中位</span><span>${Math.round(rec.earlyMs)} ms（目标 ≥ ${state.targets.early.value} ms）</span></div>
       <div class="tr-rp-row"><span>甜区命中率</span><span>${pct(rec.sweetRate)}</span></div>
       <div class="tr-rp-row"><span>拍面中位（+开/-闭）</span><span>${faceSigned(rec.faceMedian != null ? rec.faceMedian : rec.faceAbsMedian)}（方正 ${rec.faceCnt.square} / 打开 ${rec.faceCnt.open} / 关闭 ${rec.faceCnt.close}）</span></div>`;
-    openTrModal(`基线已建立 · ${rec.date} · ${rec.playerName}`, body,
+    openTrModal(`基线已建立 · ${rec.date} · ${rec.playerName} · ${rec.racketLabel}`, body,
       `<button type="button" data-act="close">知道了</button>`);
+    return true;
+  }
+
+  // [B174] 打墙基线独立记录：与动作训练基线分开存储，按「球员 + 球拍」隔离
+  function completeWallBaseline(showModal) {
+    if (state.shots.length < state.groupSize) return false;
+    const shots = state.shots.slice();
+    const { rec, summary } = buildBaselineRecord(shots, "wall");
+    rec.longest = state.wallLongest;
+    state.dayShots.push(...shots);
+    state.dayGroups.push({
+      kind: "wall_baseline", name: "建立打墙基线", project: "wall",
+      groupNo: state.groups.wall || 1, longest: state.wallLongest, ...summary
+    });
+    saveBaselineRecord(rec);
+    state.wallBaselineCollecting = false;
+    state.groups.wall = Math.max(2, state.groups.wall || 1);
+    state.shots = [];
+    state.wallStreak = 0;
+    state.wallLongest = 0;
+    state.wallLastAt = 0;
+    state.wallLast = {
+      balls: rec.n, longest: rec.longest, avg: rec.speedAvg ? Math.round(rec.speedAvg) : null,
+      max: rec.speedMax || null, range: null, variant: state.wallVariant, baseline: true
+    };
+    state.paused = false;
+    const pb = $("pauseBtn");
+    if (pb) pb.classList.remove("on");
+    refresh();
+    refreshBaseCard();
+    toast(`打墙基线已建立 · ${rec.n} 球 · ${rec.date} · ${rec.playerName} · ${rec.racketLabel}`);
+    if (showModal !== false) {
+      const body = `<div class="tr-rp-sec">打墙基线信息</div>
+        <div class="tr-rp-row"><span>日期 / 姓名 / 球拍</span><span>${rec.date} · ${rec.playerName} · ${rec.racketLabel}</span></div>
+        <div class="tr-rp-row"><span>项目</span><span>打墙 · ${(WALL_VARIANTS[state.wallVariant] || { name: "打墙" }).name}</span></div>`
+        + summaryHtml(summary)
+        + `<div class="tr-rp-sec">打墙基线</div>
+        <div class="tr-rp-row"><span>均速 / 最快</span><span>${Math.round(rec.speedAvg || 0)} / ${Math.round(rec.speedMax || 0)} km/h</span></div>
+        <div class="tr-rp-row"><span>最长连续</span><span>${rec.longest != null ? rec.longest : "—"} 拍</span></div>
+        <div class="tr-rp-sec">说明</div>
+        <div class="tr-rp-row"><span>存储方式</span><span>按球员 + 球拍 + 打墙单独保存，不影响动作训练基线</span></div>`;
+      openTrModal(`打墙基线已建立 · ${rec.date} · ${rec.playerName} · ${rec.racketLabel}`, body,
+        `<button type="button" data-act="close">知道了</button>`);
+    }
     return true;
   }
 
@@ -1632,18 +1805,21 @@ statRing($("statWhip"), null, 0, 100);
     const dc = dateCN();
     return {
       date: dc.full, dateShort: dc.short, generatedAt: new Date().toISOString(),
-      playerName: state.playerName || "未署名",
-      baseline: state.baselineRecord, overall, groups
+      playerName: normPersonName(state.playerName),
+      racketLabel: currentRacketLabel(),
+      baseline: state.baselineRecord, wallBaseline: state.wallBaselineRecord, overall, groups
     };
   }
 
   function reportBodyHtml(rec) {
-    const o = rec.overall, b = rec.baseline;
+    const o = rec.overall, b = rec.baseline, wb = rec.wallBaseline;
+    const rk = rec.racketLabel || "";
     let h = `<div class="tr-rp-sec">训练信息</div>
       <div class="tr-rp-row"><span>日期</span><span>${rec.date}</span></div>
-      <div class="tr-rp-row"><span>姓名</span><span>${rec.playerName}</span></div>
+      <div class="tr-rp-row"><span>姓名 / 球拍</span><span>${rec.playerName}${rk ? " · " + rk : ""}</span></div>
       <div class="tr-rp-row"><span>组数 / 总球数</span><span>${rec.groups.length} 组 · ${o.balls} 球</span></div>
-      <div class="tr-rp-row"><span>个人基线</span><span>${b ? `${b.date} · ${b.playerName}（均速 ${Math.round(b.speedAvg || 0)} km/h · 早引拍 ${Math.round(b.earlyMs || 0)} ms · 甜区 ${Math.round((b.sweetRate || 0) * 100)}% · 拍面 ${b.faceMedian != null ? faceSigned(b.faceMedian) : "|角| " + Math.round(b.faceAbsMedian || 0) + "°"}）` : "未建立"}</span></div>`;
+      <div class="tr-rp-row"><span>个人基线</span><span>${b ? `${b.date} · ${b.playerName}${b.racketLabel ? " · " + b.racketLabel : ""}（均速 ${Math.round(b.speedAvg || 0)} km/h · 早引拍 ${Math.round(b.earlyMs || 0)} ms · 甜区 ${Math.round((b.sweetRate || 0) * 100)}% · 拍面 ${b.faceMedian != null ? faceSigned(b.faceMedian) : "|角| " + Math.round(b.faceAbsMedian || 0) + "°"}）` : "未建立"}</span></div>
+      <div class="tr-rp-row"><span>打墙基线</span><span>${wb ? `${wb.date} · ${wb.playerName}${wb.racketLabel ? " · " + wb.racketLabel : ""}（均速 ${Math.round(wb.speedAvg || 0)} km/h · 最长连续 ${wb.longest != null ? wb.longest : "—"} 拍 · 甜区 ${Math.round((wb.sweetRate || 0) * 100)}%）` : "未建立（打墙基线单独记录，不与动作基线混用）"}</span></div>`;
     h += '<div class="tr-rp-sec">全天汇总</div>' + kpiGrid([
       ["总有效球", o.balls + " 球"],
       ["均速 / 最快", (o.avgSpeed ? Math.round(o.avgSpeed) : "—") + " / " + (o.maxSpeed ? Math.round(o.maxSpeed) : "—") + " km/h"],
@@ -1661,18 +1837,65 @@ statRing($("statWhip"), null, 0, 100);
     return h;
   }
 
-  function downloadDayReport(rec) {
+  function reportSavedToast(filename, where) {
+    const w = String(where || "下载/");
+    let dirLabel = w;
+    if (/^(\/|[A-Za-z]:[\\/]|下载[\\/])/.test(w)) {
+      const cut = w.lastIndexOf("/");
+      const dir = cut > 0 ? w.slice(0, cut) : (cut === 0 ? "/" : w);
+      dirLabel = (dir === "下载" || dir === "下载/") ? "手机「下载」目录（下载/）" : (dir || "下载/");
+    }
+    toast(`报告下载完成：${filename}\n保存目录：${dirLabel}`, 6500);
+  }
+
+  async function downloadDayReport(rec) {
     const css = `body{font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;background:#0F172A;color:#CBD5E1;padding:24px;line-height:1.6;max-width:720px;margin:0 auto}h1{font-size:20px;color:#F1F5F9;margin:0 0 4px}p.sub{color:#64748B;font-size:12px;margin:0 0 16px}.tr-rp-sec{margin:16px 0 6px;font-size:12px;letter-spacing:.08em;color:#94A3B8;font-weight:700}.tr-rp-row{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px dashed rgba(148,163,184,.22);font-size:13px}.tr-rp-row span:last-child{color:#F1F5F9;text-align:right}.tr-rp-kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:8px}.tr-rp-kpi{padding:10px;border-radius:9px;background:#172033;border:1px solid rgba(148,163,184,.18)}.tr-rp-kpi small{display:block;font-size:11px;color:#64748B}.tr-rp-kpi b{font-size:17px;color:#F1F5F9}`;
-    const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>Nexttennis 训练日报 ${rec.date} ${rec.playerName}</title><style>${css}</style></head><body><h1>Nexttennis 训练日报</h1><p class="sub">${rec.date} · ${rec.playerName}</p>${reportBodyHtml(rec)}</body></html>`;
+    const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>Nexttennis 训练日报 ${rec.date} ${rec.playerName}</title><style>${css}</style></head><body><h1>Nexttennis 训练日报</h1><p class="sub">${rec.date} · ${rec.playerName}${rec.racketLabel ? " · " + rec.racketLabel : ""}</p>${reportBodyHtml(rec)}</body></html>`;
+    const filename = `Nexttennis_训练报告_${rec.date}_${rec.playerName || "未署名"}.html`;
     try {
       const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+      toast("正在保存训练报告…", 3000);
+      // 优先走父页面已有的原生保存桥（Android WebView 分块写「下载」目录），成功后读取实际保存位置
+      if (EMBED && window.parent && typeof window.parent.saveBlobFile === "function") {
+        try {
+          const ok = await window.parent.saveBlobFile(blob, filename, "text/html");
+          if (!ok) { toast("下载失败，请截图保存", 4000); return; }
+          const info = window.parent.__lastSaveInfo || {};
+          reportSavedToast(filename, info.where || "下载/");
+          return;
+        } catch (_) {}
+      }
+      // 独立训练页（无父页面保存函数）时直接走 Android 原生桥
+      const br = window.AndroidBle;
+      if (br && typeof br.saveStart === "function") {
+        if (!br.saveStart(filename, "text/html", blob.size)) throw new Error("无法创建文件");
+        const CHUNK = 64 * 1024;
+        let written = 0;
+        for (let off = 0; off < blob.size; off += CHUNK) {
+          const bytes = new Uint8Array(await blob.slice(off, off + CHUNK).arrayBuffer());
+          let s = "";
+          for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+          if (br.saveChunk(btoa(s)) === false) throw new Error("写入中断");
+          written += bytes.length;
+        }
+        if (written !== blob.size) throw new Error("保存不完整");
+        let where = "";
+        try { where = br.saveEnd(0); } catch (_) { where = br.saveEnd(); }
+        if (!where) throw new Error("文件校验未通过");
+        reportSavedToast(filename, where);
+        return;
+      }
+      // 浏览器：走默认下载目录
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = `Nexttennis_训练报告_${rec.date}_${rec.playerName || "未署名"}.html`;
+      a.download = filename;
       document.body.appendChild(a);
       a.click();
-      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 800);
-    } catch (_) { toast("下载失败，请截图保存"); }
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1200);
+      reportSavedToast(filename, "浏览器默认下载目录（系统「下载」/ Downloads）");
+    } catch (e) {
+      toast("下载失败：" + (e && e.message ? e.message : "请截图保存"), 4000);
+    }
   }
 
   function tagTitle(p, j, face) {
@@ -1806,6 +2029,11 @@ statRing($("statWhip"), null, 0, 100);
         if (state.mode === "wall" && state.wallStreak > 0) trainSpeak("连击 " + state.wallStreak);
       }, WALL.gapMs + 150);
     }
+    // [B174] 打墙基线单独收集：未建立或重建中，打满 groupSize 球立即生成打墙基线
+    if (isBaselineGroup() && state.shots.length >= state.groupSize) {
+      completeWallBaseline(!silent);
+      return;
+    }
     if (!silent) {
       if (state.shots.length === WALL.size) {
         toast("已到 " + WALL.size + " 球 · 继续记录，长按结束本组");
@@ -1877,19 +2105,21 @@ statRing($("statWhip"), null, 0, 100);
     const range = speeds.length ? mx - mn : 0;
     const streak = state.wallStreak;
     const longest = state.wallLongest;
+    const baseGroup = isBaselineGroup();
+    const den = baseGroup ? state.groupSize : WALL.size;
 
-    // 本组进度
+    // 本组进度（建立打墙基线时以 30 球为基线组）
     setTxt("progN", n);
-    setTxt("progDen", WALL.size);
-    setTxt("progLeft", Math.max(0, WALL.size - n));
+    setTxt("progDen", den);
+    setTxt("progLeft", Math.max(0, den - n));
     const bar = $("progBar");
-    if (bar) bar.style.width = Math.min(100, n / WALL.size * 100).toFixed(1) + "%";
+    if (bar) bar.style.width = Math.min(100, n / den * 100).toFixed(1) + "%";
     const tag = $("progTag");
     if (tag) {
-      let t = "待开始", c = "hm-state base";
+      let t = baseGroup ? "建立基线" : "待开始", c = "hm-state base";
       if (state.paused) t = "已暂停";
-      else if (n >= WALL.size) { t = "已达 " + WALL.size + " · 继续"; c = "hm-state live"; }
-      else if (n) { t = "打墙中"; c = "hm-state live"; }
+      else if (n >= den) { t = baseGroup ? "正在生成基线" : ("已达 " + den + " · 继续"); c = "hm-state live"; }
+      else if (n) { t = baseGroup ? "基线采集中" : "打墙中"; c = "hm-state live"; }
       tag.textContent = t;
       tag.className = c;
     }
@@ -1904,9 +2134,14 @@ statRing($("statWhip"), null, 0, 100);
     const cr = $("comboRow");
     if (cr) cr.classList.toggle("is-idle", !streak);
 
-    // 头卡 / 组号
-    setTxt("groupNo", "第 " + (state.groups.wall || 1) + " 组 · 打墙 · " + p.name);
-    setTxt("baseSpeed", n ? "均速 " + Math.round(a) + " · 目标 " + WALL.avg + " km/h" : "均速 — · 目标 " + WALL.avg + " km/h");
+    // 头卡 / 组号 / 打墙基线（与动作训练基线分开显示）
+    const wb = state.wallBaselineRecord;
+    setTxt("groupNo", baseGroup
+      ? ("建立打墙基线 · " + n + "/" + state.groupSize + " 球")
+      : ("第 " + (state.groups.wall || 1) + " 组 · 打墙 · " + p.name));
+    setTxt("baseSpeed", (wb && !baseGroup)
+      ? ("打墙基线 " + Math.round(wb.speedAvg || 0) + " · " + (wb.dateShort || ""))
+      : (n ? "均速 " + Math.round(a) + " · 目标 " + WALL.avg + " km/h" : "均速 — · 目标 " + WALL.avg + " km/h"));
     setTxt("projName", "打墙 · " + p.name);
 
     // 三圆表：主表速度，左连续，右均速
@@ -1937,9 +2172,9 @@ statRing($("statWhip"), null, 0, 100);
     const fwd = $("vFwd");
     if (fwd) {
       fwd.textContent = n || "—";
-      fwd.className = "long" + (n >= WALL.size ? " good" : "");
+      fwd.className = "long" + (n >= den ? " good" : "");
     }
-    statRing($("statFwd"), n, 0, WALL.size);
+    statRing($("statFwd"), n, 0, den);
 
     const pv = $("stPosVal");
     if (pv) {
@@ -2043,18 +2278,23 @@ statRing($("statWhip"), null, 0, 100);
     setTxt("rvStreak", longest || "—");
     setTxt("rvFrame", speeds.length ? range : "—");
     setTxt("rvSide", n ? fh + " / " + (n - fh) : "—");
-    if (n) {
+    if (baseGroup && n) {
+      setTxt("rvComment", "打墙 · " + p.name + "：正在建立打墙基线 " + n + "/" + state.groupSize
+        + " 球（" + state.playerName + " · " + currentRacketLabel() + "），本组不判定。");
+    } else if (n) {
       setTxt("rvComment", "打墙 · " + p.name + "：本组 " + n + "/" + WALL.size + " 球，最长连续 "
         + longest + " 拍（目标 " + WALL.streak + "），均速 "
         + (speeds.length ? Math.round(a) : "—") + " km/h（目标 " + WALL.avg + "）。");
     } else if (state.wallLast) {
       const L = state.wallLast;
-      setTxt("rvComment", "上一组： " + L.balls + " 球 · 最长连续 " + L.longest + " 拍 · 均速 "
+      setTxt("rvComment", (L.baseline ? "上一组（打墙基线）：" : "上一组：") + " " + L.balls + " 球 · 最长连续 " + L.longest + " 拍 · 均速 "
         + (L.avg != null ? L.avg : "—") + " km/h。");
     } else {
-      setTxt("rvComment", "打墙 · " + p.name + "：打满 " + WALL.size + " 球为一组；两拍间隔超过 3 秒只重置连续数，不结束本组。");
+      setTxt("rvComment", "打墙 · " + p.name + "：先打满 " + state.groupSize + " 球建立打墙基线（独立保存），之后打满 " + WALL.size + " 球为一组；两拍间隔超过 3 秒只重置连续数，不结束本组。");
     }
-    setTxt("rvCompare", "打墙目标为演示暂定值，待实测校准");
+    setTxt("rvCompare", "轻球屏蔽已开启（<40 km/h 不计入）"
+      + (wb ? " · 打墙基线：均速 " + Math.round(wb.speedAvg || 0) + " km/h · 最长 " + (wb.longest != null ? wb.longest : "—") + " 拍"
+           : " · 打墙目标为演示暂定值，待实测校准"));
     refreshBaseCard();
     const tip = $("diagTip");
     if (tip) {
@@ -2070,12 +2310,25 @@ statRing($("statWhip"), null, 0, 100);
       return;
     }
     if (state.shots.length) {
+      const wallBaselinePending = state.mode === "wall" && isBaselineGroup();
       const ok = window.confirm(mode === "wall"
         ? "切换到打墙训练会结束当前组并保留记录，继续？"
-        : "切换到动作训练会结束当前打墙组并保留记录，继续？");
+        : (wallBaselinePending
+          ? "当前打墙基线尚未完成，切换会放弃本次打墙基线进度，继续？"
+          : "切换到动作训练会结束当前打墙组并保留记录，继续？"));
       if (!ok) return;
-      if (state.mode === "wall") finishWallGroup(false);
-      else endGroup();
+      if (state.mode === "wall") {
+        if (wallBaselinePending) {
+          state.wallBaselineCollecting = false;
+          state.shots = [];
+          state.wallStreak = 0;
+          state.wallLongest = 0;
+          state.wallLastAt = 0;
+          state.paused = false;
+        } else {
+          finishWallGroup(false);
+        }
+      } else endGroup();
     }
     state.mode = mode;
     state.paused = false;
@@ -2085,7 +2338,7 @@ statRing($("statWhip"), null, 0, 100);
     applyModeChrome(mode);
     refresh();
     publishTrainingMode();
-    toast(mode === "wall" ? "打墙训练 · " + WALL_VARIANTS[state.wallVariant].name
+    toast(mode === "wall" ? "打墙训练 · " + WALL_VARIANTS[state.wallVariant].name + " · 轻球屏蔽已开"
                           : "动作训练 · " + PROJECTS[state.project].name);
   }
 
@@ -2472,6 +2725,14 @@ statRing($("statWhip"), null, 0, 100);
   function endGroup() {
     if (state.mode === "wall") {
       if (!state.shots.length) { toast("本组还没有有效球"); return; }
+      if (isBaselineGroup()) {
+        if (state.shots.length < state.groupSize) {
+          toast(`建立打墙基线需打满 ${state.groupSize} 球 · 还差 ${state.groupSize - state.shots.length} 球`);
+          return;
+        }
+        completeWallBaseline(true);
+        return;
+      }
       finishWallGroup(true);
       return;
     }
@@ -2517,6 +2778,7 @@ statRing($("statWhip"), null, 0, 100);
     state.wallLast = null;
     state.dayBalls = 0;
     state.baselineCollecting = false;
+    state.wallBaselineCollecting = false;
     const pb = $("pauseBtn");
     if (pb) pb.classList.remove("on");
     refresh();
@@ -2623,27 +2885,35 @@ statRing($("statWhip"), null, 0, 100);
   const endDayBtn = $("btnEndDay");
   if (endDayBtn) endDayBtn.addEventListener("click", endDay);
 
-  // 个人基线按钮：打满 30 球一次建立全部指标（记录日期/姓名）
+  // 基线按钮：动作训练建立个人全指标基线；打墙训练单独建立打墙基线（不再强行切回动作训练）
   const trBaseBtn = $("trBaseBtn");
   if (trBaseBtn) trBaseBtn.addEventListener("click", () => {
-    if (state.baselineCollecting) {
-      state.baselineCollecting = false;
-      if (state.shots.length && state.baselineRecord) resetGroupState();
+    const wall = state.mode === "wall";
+    const b = wall ? state.wallBaselineRecord : state.baselineRecord;
+    const rebuilding = wall ? state.wallBaselineCollecting : state.baselineCollecting;
+    if (b && rebuilding) {
+      if (wall) state.wallBaselineCollecting = false;
+      else state.baselineCollecting = false;
+      if (state.shots.length) resetGroupState();
       refresh();
-      toast("已取消重建基线");
+      refreshBaseCard();
+      toast(wall ? "已取消重建打墙基线" : "已取消重建基线");
       return;
     }
     if (state.shots.length) { toast("请先结束本组再建立基线"); return; }
-    if (state.mode === "wall") switchMode("action");
-    if (state.baselineRecord && !window.confirm("重新建立基线会覆盖现有基线，需要打满 " + state.groupSize + " 球，继续？")) return;
-    state.mode = "action";
-    state.baselineCollecting = true;
+    if (b && !window.confirm(wall
+      ? `重新建立打墙基线会覆盖现有打墙基线，需要打满 ${state.groupSize} 球，继续？`
+      : `重新建立基线会覆盖现有基线，需要打满 ${state.groupSize} 球，继续？`)) return;
+    if (wall) state.wallBaselineCollecting = true;
+    else state.baselineCollecting = true;
     state.paused = false;
     const pb = $("pauseBtn");
     if (pb) pb.classList.remove("on");
-    applyModeChrome("action");
     refresh();
-    toast("开始建立基线 · 打满 " + state.groupSize + " 球生成全部指标");
+    refreshBaseCard();
+    toast(wall
+      ? "开始建立打墙基线 · 打满 " + state.groupSize + " 球生成打墙基线（独立保存）"
+      : "开始建立基线 · 打满 " + state.groupSize + " 球生成全部指标");
   });
 
   // 弹层：关闭 / 下载日报
@@ -2718,10 +2988,24 @@ statRing($("statWhip"), null, 0, 100);
       if (state.bridgeSeen.length > 30) state.bridgeSeen.shift();
     }
     if (d.type === "conn") {
-      if (d.playerName) {
-        state.playerName = String(d.playerName);
-        setTxt("pAvatar", state.playerName);
+      let idChanged = false;
+      if (d.playerName !== undefined) {
+        const nm = String(d.playerName || "");
+        if (nm !== state.playerName) idChanged = true;
+        state.playerName = nm;
+        setTxt("pAvatar", state.playerName || "球员");
       }
+      if (d.playerRacketName !== undefined) {
+        const rn = String(d.playerRacketName || "");
+        if (rn !== state.racketName) idChanged = true;
+        state.racketName = rn;
+      }
+      if (d.playerRacketIn !== undefined) {
+        const ri = Number(d.playerRacketIn) || 0;
+        if (ri !== state.racketIn) idChanged = true;
+        state.racketIn = ri;
+      }
+      if (idChanged) applyProfileIdentityChange();
       if (d.playerMeta) setTxt("pMeta", String(d.playerMeta));
       // 父页面（训练浮层所在页）是否真的收到 BLE 数据；用于区分「数据页」和「只是显示已连接」
       if (d.via === "parent") {
@@ -2777,9 +3061,16 @@ statRing($("statWhip"), null, 0, 100);
     const cn = JSON.parse(localStorage.getItem("nt_training_conn_v1") || "null");
     if (cn && cn.at && Date.now() - cn.at < 6000) {
       lsConnAt = cn.at;
-      handleBridgeMessage({ type: "conn", connected: !!cn.connected, pct: cn.pct, build: cn.build, host: !!cn.host });
+      handleBridgeMessage(cnBridgePayload(cn));
     }
   } catch (_) {}
+  function cnBridgePayload(cn) {
+    return {
+      type: "conn", connected: !!cn.connected, pct: cn.pct, build: cn.build, host: !!cn.host,
+      playerName: cn.playerName, playerMeta: cn.playerMeta,
+      playerRacketName: cn.playerRacketName, playerRacketIn: cn.playerRacketIn
+    };
+  }
   setInterval(() => {
     let it = null, cn = null;
     try { it = JSON.parse(localStorage.getItem("nt_training_shot_v1") || "null"); } catch (_) {}
@@ -2790,7 +3081,7 @@ statRing($("statWhip"), null, 0, 100);
     try { cn = JSON.parse(localStorage.getItem("nt_training_conn_v1") || "null"); } catch (_) {}
     if (cn && cn.at && cn.at !== lsConnAt && Date.now() - cn.at < 6000) {
       lsConnAt = cn.at;
-      handleBridgeMessage({ type: "conn", connected: !!cn.connected, pct: cn.pct, build: cn.build, host: !!cn.host });
+      handleBridgeMessage(cnBridgePayload(cn));
     }
   }, 300);
 
