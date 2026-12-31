@@ -910,7 +910,7 @@
       </div>
       <div class="hm-gauge is-idle" id="speedGauge">
         <svg viewBox="0 0 120 120" aria-hidden="true"></svg>
-        <div class="hm-gauge-center"><span class="u">km/h</span><b id="gaugeNum" class="dash">—</b><small id="gaugeSub">本组均速 —</small></div>
+        <div class="hm-gauge-center"><span class="u">km/h</span><b id="gaugeNum" class="dash">--</b><small id="gaugeSub">本组均速 --</small></div>
       </div>
       <div class="hm-mini right is-idle" id="miniRight">
         <svg viewBox="0 0 120 120" aria-hidden="true"></svg>
@@ -920,8 +920,7 @@
         <span class="hm-warn-label">本组告警</span>
         <div class="hm-warn-row">
           <span class="hm-warn-ico idle" id="warnFrame" title="打框"><svg viewBox="0 0 24 24"><use href="#warn-frame"/></svg></span>
-          <span class="hm-warn-ico idle" id="warnSqz" title="被挤"><svg viewBox="0 0 24 24"><use href="#warn-squeeze"/></svg></span>
-          <span class="hm-warn-ico idle" id="warnFace" title="拍面不稳"><svg viewBox="0 0 24 24"><use href="#warn-face"/></svg></span>
+          <span class="hm-warn-ico idle" id="warnSqz" title="击球时机"><svg viewBox="0 0 24 24"><use href="#warn-squeeze"/></svg></span>
         </div>
       </div>
     </div>
@@ -965,7 +964,7 @@
     <!-- HUD -->
     <div class="hm-hud">
       <div><small>有效</small><b id="hudBalls">—</b></div>
-      <div><small>均速</small><b id="hudAvg">—</b></div>
+      <div><small>均速</small><b id="hudAvg">--</b></div>
       <div><small id="hudSweetLbl">甜区</small><b id="vSweet">—</b></div>
     </div>
 
@@ -989,11 +988,11 @@
       <span id="sessHint">击球反馈开启</span>
       <span class="facechip" id="faceChip">击球点拍面 —</span>
       <span class="wlt" id="tellFrame">打框</span>
-      <span class="wlt" id="tellSqz">被挤</span>
-      <span class="wlt" id="tellFace">拍面不稳</span>
+      <span class="wlt" id="tellSqz">击球时机</span>
+      <span class="wlt" id="tellFace">拍面角</span>
       <span id="t0off">T0 偏移 —</span>
       <span class="bat" id="devBatt">—</span>
-      <span id="speedVal">—</span>
+      <span id="speedVal">--</span>
       <div id="judgeRaw">
         <span id="diagBack"><span class="badge idle">—</span></span>
         <span id="diagFollow"><span class="badge idle">—</span></span>
@@ -1047,7 +1046,7 @@
     <h2>本次训练</h2>
     <div class="statrow">
       <div class="stat big"><div class="label">最快球速</div>
-        <div class="val"><span id="rvMaxSpeed">—</span><span class="unit">km/h</span></div></div>
+        <div class="val"><span id="rvMaxSpeed">--</span><span class="unit">km/h</span></div></div>
       <div class="stat"><div class="label">有效击球</div><div class="val" id="rvBalls">—</div></div>
     </div>
     <div class="statrow">
@@ -1245,7 +1244,7 @@ function setGauge(kmh) {
   warmGauge($("speedGauge"), v, 200, false);
   const num = $("gaugeNum");
   if (num) {
-    num.textContent = v == null ? "—" : v.toFixed(0);
+    num.textContent = v == null ? "--" : v.toFixed(0);
     num.classList.toggle("dash", v == null);
   }
 }
@@ -1298,8 +1297,8 @@ statRing($("statWhip"), null, 0, 100);
     },
     face: {
       id: "face", name: "拍面稳定", main: "拍面", unit: "°",
-      okTag: "方正", badTag: "打开", nearTag: "略开",
-      okLabel: "拍面稳定", badLabel: "拍面打开", nearLabel: "拍面略开"
+      okTag: "稳定", badTag: "偏离", nearTag: "接近",
+      okLabel: "拍面稳定", badLabel: "拍面偏离", nearLabel: "拍面接近"
     }
   };
 
@@ -1343,30 +1342,25 @@ statRing($("statWhip"), null, 0, 100);
     const d = new Date(ts || Date.now()), p = n => String(n).padStart(2, "0");
     return { full: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, short: `${p(d.getMonth() + 1)}/${p(d.getDate())}` };
   }
-  // 拍面角口径：0° = 拍面接近竖直（方正）；正值 = 拍面打开（朝上翻开）；负值 = 拍面关闭（朝下压盖）
+  // [B175] 拍面角口径：0° 附近=垂直，后仰=打开，前倾=关闭；只展示，不评价
+  function fmtFaceDeg(v, withPlus) {
+    const r = Math.round(Number(v) * 10) / 10;
+    if (!Number.isFinite(r)) return "—";
+    const rr = Object.is(r, -0) ? 0 : r;
+    return (withPlus && rr > 0 ? "+" : "") + rr.toFixed(1) + "°";
+  }
   function faceKind(face) {
-    const a = Number(face);
-    if (!Number.isFinite(a)) return "—";
-    if (Math.abs(a) <= 5) return "方正";
-    return a > 0 ? "打开" : "关闭";
+    const r = Math.round(Number(face) * 10) / 10;
+    if (!Number.isFinite(r)) return "—";
+    if (Math.abs(r) < 0.05) return "垂直";
+    return r > 0 ? "打开" : "关闭";
   }
-  function faceSpeech(face) {
-    const a = Math.round(Number(face) || 0);
-    if (Math.abs(a) <= 5) return "方正";
-    return Math.abs(a) + "度" + (a > 0 ? "打开" : "关闭");
-  }
-  function faceShort(face) {
-    const a = Number(face);
-    if (!Number.isFinite(a)) return "—";
-    if (Math.abs(a) <= 5) return "方正";
-    if (Math.abs(a) <= 15) return a > 0 ? "略开" : "略闭";
-    return a > 0 ? "打开" : "关闭";
-  }
+  function faceSpeech(face) { return faceKind(face); }
+  function faceShort(face) { return faceKind(face); }
   function faceSigned(v) {
-    const a = Number(v);
-    if (!Number.isFinite(a)) return "—";
-    const n = Math.round(a);
-    return (n > 0 ? "+" : "") + n + "°（" + faceKind(n) + "）";
+    const r = Math.round(Number(v) * 10) / 10;
+    if (!Number.isFinite(r)) return "—";
+    return fmtFaceDeg(r, true) + "（" + faceKind(r) + "）";
   }
   function normPersonName(v) {
     return String(v || "").trim().replace(/\s+/g, " ") || "未署名";
@@ -1530,7 +1524,7 @@ statRing($("statWhip"), null, 0, 100);
       ["早引拍中位", sp.msN ? Math.round(sp.earlyMs) + " ms" : "—"],
       ["甜区命中", sp.balls ? pct(sp.sweetRate) + "（" + sp.sweetN + "/" + sp.balls + "）" : "—"],
       ["拍面中位（+开/-闭）", sp.faceN ? faceSigned(sp.faceMedian) : "—"],
-      ["拍面分布", sp.faceN ? `方正 ${sp.faceCnt.square} · 打开 ${sp.faceCnt.open} · 关闭 ${sp.faceCnt.close}` : "—"]
+      ["拍面分布", sp.faceN ? `垂直 ${sp.faceCnt.square} · 打开 ${sp.faceCnt.open} · 关闭 ${sp.faceCnt.close}` : "—"]
     ]);
     h += '<div class="tr-rp-sec">本组明细</div>';
     const rows = [
@@ -1712,7 +1706,7 @@ statRing($("statWhip"), null, 0, 100);
       <div class="tr-rp-row"><span>均速</span><span>${Math.round(rec.speedAvg)} km/h</span></div>
       <div class="tr-rp-row"><span>早引拍中位</span><span>${Math.round(rec.earlyMs)} ms（目标 ≥ ${state.targets.early.value} ms）</span></div>
       <div class="tr-rp-row"><span>甜区命中率</span><span>${pct(rec.sweetRate)}</span></div>
-      <div class="tr-rp-row"><span>拍面中位（+开/-闭）</span><span>${faceSigned(rec.faceMedian != null ? rec.faceMedian : rec.faceAbsMedian)}（方正 ${rec.faceCnt.square} / 打开 ${rec.faceCnt.open} / 关闭 ${rec.faceCnt.close}）</span></div>`;
+      <div class="tr-rp-row"><span>拍面中位（+开/-闭）</span><span>${faceSigned(rec.faceMedian != null ? rec.faceMedian : rec.faceAbsMedian)}（垂直 ${rec.faceCnt.square} / 打开 ${rec.faceCnt.open} / 关闭 ${rec.faceCnt.close}）</span></div>`;
     openTrModal(`基线已建立 · ${rec.date} · ${rec.playerName} · ${rec.racketLabel}`, body,
       `<button type="button" data-act="close">知道了</button>`);
     return true;
@@ -1777,7 +1771,7 @@ statRing($("statWhip"), null, 0, 100);
       ["内容", bits.join(" · ")],
       ["早引拍中位", g.msN ? Math.round(g.earlyMs) + " ms" : "—"],
       ["甜区命中", g.balls ? pct(g.sweetRate) + "（" + g.sweetN + "/" + g.balls + "）" : "—"],
-      ["拍面", g.faceN ? `中位 ${faceSigned(g.faceMedian != null ? g.faceMedian : g.faceAbsMedian)} · 方正 ${g.faceCnt.square} / 打开 ${g.faceCnt.open} / 关闭 ${g.faceCnt.close}` : "—"],
+      ["拍面", g.faceN ? `中位 ${faceSigned(g.faceMedian != null ? g.faceMedian : g.faceAbsMedian)} · 垂直 ${g.faceCnt.square} / 打开 ${g.faceCnt.open} / 关闭 ${g.faceCnt.close}` : "—"],
       ["达标", g.judgedN ? `${g.okN}/${g.judgedN}（${g.rate}%）` : "基线/打墙组不判定"],
       ["引拍 / 随挥 / 甩鞭", `${g.preAvg != null ? Math.round(g.preAvg) + "°" : "—"} / ${g.postAvg != null ? Math.round(g.postAvg) + "°" : "—"} / ${g.whipAvg != null ? Math.round(g.whipAvg) : "—"}`]
     ];
@@ -1826,7 +1820,7 @@ statRing($("statWhip"), null, 0, 100);
       ["早引拍中位", o.msN ? Math.round(o.earlyMs) + " ms" : "—"],
       ["甜区命中率", o.balls ? pct(o.sweetRate) + "（" + o.sweetN + "/" + o.balls + "）" : "—"],
       ["拍面中位（+开/-闭）", o.faceN ? faceSigned(o.faceMedian) : "—"],
-      ["拍面分布", o.faceN ? `方正 ${o.faceCnt.square} · 打开 ${o.faceCnt.open} · 关闭 ${o.faceCnt.close}` : "—"]
+      ["拍面分布", o.faceN ? `垂直 ${o.faceCnt.square} · 打开 ${o.faceCnt.open} · 关闭 ${o.faceCnt.close}` : "—"]
     ]);
     h += `<div class="tr-rp-row"><span>拍面稳定率（|角| ≤ 15°）</span><span>${o.faceN ? pct(o.faceRate) : "—"}</span></div>
       <div class="tr-rp-row"><span>引拍 / 随挥均值</span><span>${o.preAvg != null ? Math.round(o.preAvg) + "°" : "—"} / ${o.postAvg != null ? Math.round(o.postAvg) + "°" : "—"}</span></div>
@@ -1975,12 +1969,12 @@ statRing($("statWhip"), null, 0, 100);
     }
   }
   function speakActionShot(shot) {
-    // 每打完一球，立即播报本次训练相关指标：球速 / 早引拍 / 甜区 / 拍面角（含打开/关闭/方正）
+    // 每打完一球播报：球速 / 早引拍 / 甜区；拍面角只在打开 >15° 时提示「稍压点拍面」
     const parts = [];
     if (Number.isFinite(shot.speed)) parts.push(Math.round(shot.speed) + "公里");
     if (Number.isFinite(shot.ms)) parts.push(Math.round(shot.ms) + "毫秒");
-    if (typeof shot.sweet === "boolean") parts.push(shot.sweet ? "甜区" : "打框");
-    if (Number.isFinite(shot.face)) parts.push("拍面" + faceSpeech(shot.face));
+    if (typeof shot.sweet === "boolean") parts.push(shot.sweet ? "甜区" : "盯准击球点");
+    if (Number.isFinite(shot.face) && shot.face > 15) parts.push("稍压点拍面");
     if (!parts.length) return;
     trainSpeak(parts.join("，"));
   }
@@ -2149,16 +2143,16 @@ statRing($("statWhip"), null, 0, 100);
       setGauge(Number.isFinite(last.speed) ? last.speed : null);
       warmGauge($("miniBack"), streak, WALL.streak, true);
       warmGauge($("miniRight"), a, WALL.avg, true);
-      setTxt("gaugeSub", speeds.length ? "本组均速 " + Math.round(a) : "本组均速 —");
+      setTxt("gaugeSub", speeds.length ? "本组均速 " + Math.round(a) : "本组均速 --");
     } else {
       setGauge(null);
       warmGauge($("miniBack"), null, WALL.streak, true);
       warmGauge($("miniRight"), null, WALL.avg, true);
-      setTxt("gaugeSub", "本组均速 —");
+      setTxt("gaugeSub", "本组均速 --");
     }
     const vb = $("vBack"), vf2 = $("vFollow");
     if (vb) { vb.textContent = streak || "—"; vb.classList.toggle("idle", !streak); }
-    if (vf2) { vf2.textContent = speeds.length ? Math.round(a) : "—"; vf2.classList.toggle("idle", !speeds.length); }
+    if (vf2) { vf2.textContent = speeds.length ? Math.round(a) : "--"; vf2.classList.toggle("idle", !speeds.length); }
 
     // 五小表：连续 / 本组总球 / 均速 / 速度波动 / 最快
     const sfv = $("stFaceVal");
@@ -2178,7 +2172,7 @@ statRing($("statWhip"), null, 0, 100);
 
     const pv = $("stPosVal");
     if (pv) {
-      pv.textContent = speeds.length ? Math.round(a) : "—";
+      pv.textContent = speeds.length ? Math.round(a) : "--";
       pv.className = speeds.length && a >= WALL.avg ? "good" : "";
     }
     statRing($("statPos"), speeds.length ? a : null, 0, 80);
@@ -2208,7 +2202,7 @@ statRing($("statWhip"), null, 0, 100);
         else { fb.textContent = "偏快"; fb.className = "hm-badge muted"; }
       }
       if (cmp) {
-        if (!hasSpd) cmp.textContent = "本拍速度 —";
+        if (!hasSpd) cmp.textContent = "本拍速度 --";
         else {
           const d = Math.round(dev);
           cmp.innerHTML = "比均速 <b>" + (d >= 0 ? "+" : "") + d + " km/h</b>";
@@ -2217,7 +2211,7 @@ statRing($("statWhip"), null, 0, 100);
     } else {
       if (sb) { sb.textContent = "等待击球"; sb.className = "hm-badge muted"; }
       if (fb) { fb.textContent = "记录中"; fb.className = "hm-badge muted"; }
-      if (cmp) cmp.textContent = "本组均速 —";
+      if (cmp) cmp.textContent = "本组均速 --";
     }
 
     // 最近 5 拍：按与均速偏差看强度稳定
@@ -2239,7 +2233,7 @@ statRing($("statWhip"), null, 0, 100);
 
     // HUD
     setTxt("hudBalls", n || 0);
-    setTxt("hudAvg", n ? Math.round(a) : "—");
+    setTxt("hudAvg", speeds.length ? Math.round(a) : "--");
     setTxt("vSweet", longest || "—");
 
     // 本拍紧凑反馈
@@ -2254,7 +2248,7 @@ statRing($("statWhip"), null, 0, 100);
     if (ft) {
       if (!last) { ft.textContent = "等待第一拍"; ft.className = "tr-fb-tag base"; ft.title = ""; }
       else {
-        ft.textContent = Number.isFinite(last.speed) ? "球速 " + last.speed + " km/h" : "球速 —";
+        ft.textContent = Number.isFinite(last.speed) ? "球速 " + last.speed + " km/h" : "球速 --";
         ft.className = "tr-fb-tag base";
         ft.title = "本拍球速；当前连续 " + streak + " 拍";
       }
@@ -2273,10 +2267,10 @@ statRing($("statWhip"), null, 0, 100);
     // 更多
     const fh = state.shots.filter(s => s.side === "正手").length;
     setTxt("rvBalls", n || "—");
-    setTxt("rvMaxSpeed", speeds.length ? mx : "—");
-    setTxt("rvRate", speeds.length ? Math.round(a) : "—");
+    setTxt("rvMaxSpeed", speeds.length ? Math.round(mx) : "--");
+    setTxt("rvRate", speeds.length ? Math.round(a) : "--");
     setTxt("rvStreak", longest || "—");
-    setTxt("rvFrame", speeds.length ? range : "—");
+    setTxt("rvFrame", speeds.length ? Math.round(range) : "--");
     setTxt("rvSide", n ? fh + " / " + (n - fh) : "—");
     if (baseGroup && n) {
       setTxt("rvComment", "打墙 · " + p.name + "：正在建立打墙基线 " + n + "/" + state.groupSize
@@ -2393,15 +2387,16 @@ statRing($("statWhip"), null, 0, 100);
 
     // 三圆表
     if (last) {
-      setGauge(last.speed);
+      setGauge(Number.isFinite(last.speed) ? last.speed : null);
       warmGauge($("miniBack"), last.pre, 200, true);
       warmGauge($("miniRight"), last.post, 240, true);
-      setTxt("gaugeSub", "本组均速 " + Math.round(avg(state.shots.map(s => s.speed))));
+      const spds = state.shots.map(s => s.speed).filter(v => Number.isFinite(v));
+      setTxt("gaugeSub", spds.length ? "本组均速 " + Math.round(avg(spds)) : "本组均速 --");
     } else {
       setGauge(null);
       warmGauge($("miniBack"), null, 200, true);
       warmGauge($("miniRight"), null, 240, true);
-      setTxt("gaugeSub", "本组均速 —");
+      setTxt("gaugeSub", "本组均速 --");
     }
     const numOk = v => v != null && v !== "" && Number.isFinite(Number(v));
     const preOk = last && numOk(last.pre), postOk = last && numOk(last.post);
@@ -2414,17 +2409,17 @@ statRing($("statWhip"), null, 0, 100);
     const faceOk = last && numOk(last.face);
     if (faceOk) {
       if (faceEl) {
-        faceEl.textContent = last.face + "°";
+        faceEl.textContent = fmtFaceDeg(last.face);
+        faceEl.classList.toggle("long", faceEl.textContent.length >= 6);
         faceEl.classList.remove("good", "bad", "neutral");
         if (p.id === "face") {
           if (baseGroup) faceEl.classList.add("neutral");
           else faceEl.classList.add(j === "ok" ? "good" : j === "bad" ? "bad" : "neutral");
         }
       }
-      setTxt("stFaceLbl", Math.abs(last.face) <= 5 ? "拍面角·方正"
-        : last.face > 0 ? "拍面角·打开" : "拍面角·关闭");
+      setTxt("stFaceLbl", "拍面角·" + faceKind(last.face));
       const fl = $("stFaceLbl");
-      if (fl) fl.title = "方正=拍面接近竖直（0°±5°，正对来球）；打开=拍面朝上翻开（正角）；关闭=拍面朝下压盖（负角）";
+      if (fl) fl.title = "0° 附近=垂直；后仰=打开（正角）；前倾=关闭（负角）";
       statRing($("statFace"), last.face, -30, 30);
     } else {
       if (faceEl) { faceEl.textContent = "—"; faceEl.classList.remove("good", "bad", "neutral"); }
@@ -2477,11 +2472,7 @@ statRing($("statWhip"), null, 0, 100);
         if (baseGroup) { fb.textContent = "关注项待判定"; fb.className = "hm-badge muted"; }
         else if (p.id === "face") {
           const fv = Number(last.face) || 0;
-          fb.textContent = j === "ok"
-            ? (Math.abs(fv) <= 5 ? "拍面方正" : (fv > 0 ? "拍面略开" : "拍面略闭"))
-            : j === "bad"
-              ? (fv > 0 ? "拍面打开" : "拍面关闭")
-              : (fv > 0 ? "拍面略开" : "拍面略闭");
+          fb.textContent = "拍面" + faceKind(fv) + " " + fmtFaceDeg(fv);
           fb.className = "hm-badge " + (j === "ok" ? "outline" : j === "bad" ? "warn" : "muted");
         }
         else if (j === "ok") { fb.textContent = p.okLabel; fb.className = "hm-badge outline"; }
@@ -2527,11 +2518,11 @@ statRing($("statWhip"), null, 0, 100);
     setTxt("recentNote", n ? (baseGroup ? "已记录 " + n + " 球"
       : recent.filter(s => judge(s) === "ok").length + " / " + recent.length + " 达标") : "—");
 
-    // HUD
-    const speeds = state.shots.map(s => s.speed);
+    // HUD（球速被屏蔽的球不计入均速/最快，全部屏蔽显示 --）
+    const speeds = state.shots.map(s => s.speed).filter(v => Number.isFinite(v));
     const sweetN = state.shots.filter(s => s.sweet).length;
     setTxt("hudBalls", n || 0);
-    setTxt("hudAvg", n ? Math.round(avg(speeds)) : "—");
+    setTxt("hudAvg", speeds.length ? Math.round(avg(speeds)) : "--");
     setTxt("vSweet", n ? Math.round(sweetN / n * 100) + "%" : "—");
 
     // 损伤预警（沿用首页绿→黄→红条）
@@ -2578,13 +2569,8 @@ statRing($("statWhip"), null, 0, 100);
         ft.title = "基线组不判定，只采集";
       } else if (p.id === "face") {
         const fv = Number(last.face) || 0;
-        if (j === "ok") {
-          ft.textContent = faceShort(fv);
-          ft.className = "tr-fb-tag " + (Math.abs(fv) <= 5 ? "lime" : "base");
-        } else {
-          ft.textContent = faceShort(fv);
-          ft.className = "tr-fb-tag " + (j === "bad" ? "warn" : "base");
-        }
+        ft.textContent = faceShort(fv);
+        ft.className = "tr-fb-tag " + (j === "ok" ? "lime" : j === "bad" ? "warn" : "base");
         ft.title = tagTitle(p, j, fv);
       } else if (j === "ok") {
         ft.textContent = p.okTag; ft.className = "tr-fb-tag lime";
@@ -2611,7 +2597,7 @@ statRing($("statWhip"), null, 0, 100);
     // 「更多」里的本次训练汇总
     const fh = state.shots.filter(s => s.side === "正手").length;
     setTxt("rvBalls", n || "—");
-    setTxt("rvMaxSpeed", n ? Math.max.apply(null, speeds) : "—");
+    setTxt("rvMaxSpeed", speeds.length ? Math.round(Math.max.apply(null, speeds)) : "--");
     setTxt("rvRate", rate == null ? "—" : rate + "%");
     setTxt("rvStreak", bestStreak() || "—");
     setTxt("rvFrame", n ? state.shots.filter(s => !s.sweet).length : "—");
@@ -2634,8 +2620,8 @@ statRing($("statWhip"), null, 0, 100);
       if (last) {
         const fv = last.face != null && Number.isFinite(Number(last.face)) ? Number(last.face) : NaN;
         const fstr = Number.isFinite(fv)
-          ? `拍面 ${faceKind(fv)} ${Math.abs(Math.round(fv))}°` : "拍面 —";
-        tip.textContent = `本球：球速 ${Number.isFinite(last.speed) ? Math.round(last.speed) + " km/h" : "—"}`
+          ? `拍面 ${faceKind(fv)} ${fmtFaceDeg(fv)}` : "拍面 —";
+        tip.textContent = `本球：球速 ${Number.isFinite(last.speed) ? Math.round(last.speed) + " km/h" : "--"}`
           + ` · 早引拍 ${Number.isFinite(last.ms) ? Math.round(last.ms) + " ms" : "—"}`
           + ` · ${last.sweet ? "甜区命中" : "打框"}`
           + ` · ${fstr}`
@@ -2683,6 +2669,12 @@ statRing($("statWhip"), null, 0, 100);
   }
 
   function setShot(shot, demo) {
+    // [B175] 轻球屏蔽：<40 km/h 的球不进入训练统计（首页/回顾/训练页统一；speed=null 表示打框/判废被屏蔽，仍保留球但球速显示 --）
+    if (!demo && shot && shot.speed !== null && shot.speed !== undefined && shot.speed !== ""
+        && Number.isFinite(Number(shot.speed)) && Number(shot.speed) < 40) {
+      toast("轻球已屏蔽（<40 km/h 不计入）");
+      return;
+    }
     if (state.paused) {
       if (demo) return;              // 演示按钮尊重暂停
       // 真实击球到达说明人已经在打：自动继续，避免暂停状态下静默丢球

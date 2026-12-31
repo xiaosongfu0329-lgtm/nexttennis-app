@@ -765,7 +765,7 @@
       </div>
       <div class="hm-gauge is-idle" id="speedGauge">
         <svg viewBox="0 0 120 120" aria-hidden="true"></svg>
-        <div class="hm-gauge-center"><span class="u">km/h</span><b id="gaugeNum" class="dash">—</b><small id="gaugeSub">本组均速 —</small></div>
+        <div class="hm-gauge-center"><span class="u">km/h</span><b id="gaugeNum" class="dash">--</b><small id="gaugeSub">本组均速 --</small></div>
       </div>
       <div class="hm-mini right is-idle" id="miniRight">
         <svg viewBox="0 0 120 120" aria-hidden="true"></svg>
@@ -775,8 +775,7 @@
         <span class="hm-warn-label">本组告警</span>
         <div class="hm-warn-row">
           <span class="hm-warn-ico idle" id="warnFrame" title="打框"><svg viewBox="0 0 24 24"><use href="#warn-frame"/></svg></span>
-          <span class="hm-warn-ico idle" id="warnSqz" title="被挤"><svg viewBox="0 0 24 24"><use href="#warn-squeeze"/></svg></span>
-          <span class="hm-warn-ico idle" id="warnFace" title="拍面不稳"><svg viewBox="0 0 24 24"><use href="#warn-face"/></svg></span>
+          <span class="hm-warn-ico idle" id="warnSqz" title="击球时机"><svg viewBox="0 0 24 24"><use href="#warn-squeeze"/></svg></span>
         </div>
       </div>
     </div>
@@ -786,6 +785,10 @@
       <div class="hm-stat">
         <div class="hm-ring" id="statFace"><svg viewBox="0 0 64 64" aria-hidden="true"></svg><b id="stFaceVal">—</b></div>
         <span id="stFaceLbl">拍面角</span>
+      </div>
+      <div class="hm-stat" title="拍面法向与 T0 拍头（甜区）速度方向的夹角；正=向上打开，负=向下关闭">
+        <div class="hm-ring" id="statFaceRel"><svg viewBox="0 0 64 64" aria-hidden="true"></svg><b id="stFaceRelVal" class="long">—</b></div>
+        <span id="stFaceRelLbl">相对拍面角</span>
       </div>
       <div class="hm-stat">
         <div class="hm-ring" id="statFwd"><svg viewBox="0 0 64 64" aria-hidden="true"></svg><b id="vFwd" class="idle long">—</b></div>
@@ -820,7 +823,7 @@
     <!-- HUD -->
     <div class="hm-hud">
       <div><small>有效</small><b id="hudBalls">—</b></div>
-      <div><small>均速</small><b id="hudAvg">—</b></div>
+      <div><small>均速</small><b id="hudAvg">--</b></div>
       <div><small>甜区</small><b id="vSweet">—</b></div>
     </div>
 
@@ -844,11 +847,11 @@
       <span id="sessHint">击球反馈开启</span>
       <span class="facechip" id="faceChip">击球点拍面 —</span>
       <span class="wlt" id="tellFrame">打框</span>
-      <span class="wlt" id="tellSqz">被挤</span>
-      <span class="wlt" id="tellFace">拍面不稳</span>
+      <span class="wlt" id="tellSqz">击球时机</span>
+      <span class="wlt" id="tellFace">拍面角</span>
       <span id="t0off">T0 偏移 —</span>
       <span class="bat" id="devBatt">—</span>
-      <span id="speedVal">—</span>
+      <span id="speedVal">--</span>
       <div id="judgeRaw">
         <span id="diagBack"><span class="badge idle">—</span></span>
         <span id="diagFollow"><span class="badge idle">—</span></span>
@@ -896,7 +899,7 @@
     <h2>本次训练</h2>
     <div class="statrow">
       <div class="stat big"><div class="label">最快球速</div>
-        <div class="val"><span id="rvMaxSpeed">—</span><span class="unit">km/h</span></div></div>
+        <div class="val"><span id="rvMaxSpeed">--</span><span class="unit">km/h</span></div></div>
       <div class="stat"><div class="label">有效击球</div><div class="val" id="rvBalls">—</div></div>
     </div>
     <div class="statrow">
@@ -1208,11 +1211,11 @@
     <div class="now" id="adviceNow">—</div>
 
     <h4>为什么会这样</h4>
-    <p class="sub">被挤到 / 引拍不足 → 击球点落到身体侧后方 → 球拍没法靠转体带动 → 只能用手腕临时去「拧」→ 肌肉来不及接住，韧带被长时间顶在关节极限。</p>
+    <p class="sub">击球偏晚 / 引拍不足 → 击球点落到身体侧后方 → 球拍没法靠转体带动 → 只能用手腕临时去「拧」→ 肌肉来不及接住，韧带被长时间顶在关节极限。</p>
 
     <h4>优先做（按顺序）</h4>
     <ol>
-      <li><b>先解决「被挤到」</b>：来球深、弹跳高时主动后退半步，让击球点保持在身体侧前方约一臂距离，而不是原地伸手去够。</li>
+      <li><b>先解决「击球偏晚」</b>：来球深、弹跳高时主动后退半步，让击球点保持在身体侧前方约一臂距离，而不是原地伸手去够。</li>
       <li><b>再解决引拍时机</b>：对方击球瞬间就开始转肩拉拍，用口令「落地即拉拍」建立节奏，不等球过网再动。</li>
       <li><b>最后才是手腕细节</b>：拍面角度、握拍松紧属于精细化调整，前两项没解决前收益有限。</li>
     </ol>
@@ -1220,7 +1223,7 @@
     <h4>训练处方</h4>
     <ul>
       <li><b>充分引拍</b>：拍头拉到身体侧后方，非持拍手指向来球，不做「半截引拍」。</li>
-      <li><b>避免被挤到</b>：击球点偏后是这批球的主因——球不快但被顶得久，靠手腕硬扛。</li>
+      <li><b>避免击球偏晚</b>：击球点偏后是这批球的主因——球不快但被顶得久，靠手腕硬扛。</li>
       <li><b>控制拍面</b>：击球前固定拍面角度，击球过程中不主动翻腕，让冲击沿拍面法向传递。</li>
       <li><b>转体带动</b>：蹬地 → 转髋 → 转肩 → 手臂 → 手腕，手腕只做微调，不做主动发力。</li>
       <li><b>握拍适度</b>：非击球期放松（4–5 分力），击球瞬间收紧到 7 分力，不要全程死握。</li>
@@ -1361,7 +1364,10 @@
 // B162：修打框图标不亮——固件 FRAME_HIT 使 QC=FAIL_FRAME_HIT，被当成"非有效窗"整窗作废。
 //   新增 isQcUsable（打框窗展示有效），打框窗只屏蔽球速，图标/识别项/连击不中断。
 // B163：三段扇面改为按动作相位切分（累计竖直轴转角的极值），fan 改为全程 0..末 且等于三段之和。
-const APP_BUILD = "APP-Step5-B174-20261230";
+const APP_BUILD = "APP-Step5-B175-20261231";
+// [B175] 试用版 T1：① 球速屏蔽三处统一，屏蔽显示「--」；② 打框语音改「盯准击球点」；
+//   ③ 训练页甜区命中改宽门限 7.2；④ 击球时机灯只「过晚」亮、反手不亮，语音「早点准备，身前击球」；
+//   ⑤ 拍面角统一 SFLP 同源（首页/轨迹页/训练页），新增相对拍面角，命名改打开/关闭/垂直；技术页 face_tilt/Δtilt 原链不动。sw v114。
 // [B174] ① 基线按「球员 + 球拍」分别存储（资料新增球拍名称/编号，换拍即切换对应基线，不混用）；
 //   ② 打墙训练强制开启轻球屏蔽（<40 km/h 丢弃，不再放宽到 20），打墙基线独立记录；
 //   ③ 训练报告下载完成后提示并显示保存目录。sw.js CACHE nexttennis-v113。
@@ -2463,7 +2469,7 @@ class SanityCheckEngine {
 // =====================================================================
 // 4. 声音反馈引擎（<10ms 暴击音 + 连击/达成音效 + 固定话术）
 // =====================================================================
-// 话术库：7 类 × 10 条（占位文本）。正式录音包到位后：
+// 话术库（占位文本）。正式录音包到位后：
 //   ① 把音频放进 app/audio/voice/<类别>_<序号>.mp3（如 speed_1.mp3）
 //   ② 把 VOICE_PACK_READY 置 true → 优先播音轨，缺失才回退 TTS
 // 冻结决策：正式版不用浏览器 TTS；占位期用 TTS 兜底，技术视图标注「占位」。
@@ -2488,7 +2494,13 @@ const VOICE_LINES = {
     "把动作做完整，会更漂亮",
   ],
   frame_hit: [
-    "注意盯球", "注意盯球，看准了再打", "盯着球，往甜区打",
+    "盯准击球点",
+  ],
+  timing: [
+    "早点准备，身前击球",
+  ],
+  face_open: [
+    "稍压点拍面",
   ],
   combo: [
     "三连击！", "连续三个，节奏起来了！", "又来一个，稳！", "连续好球，保持这个节奏！",
@@ -3053,7 +3065,7 @@ function setGauge(kmh) {
   warmGauge($("speedGauge"), v, 200, false);
   const num = $("gaugeNum");
   if (num) {
-    num.textContent = v == null ? "—" : v.toFixed(0);
+    num.textContent = v == null ? "--" : v.toFixed(0);
     num.classList.toggle("dash", v == null);
   }
 }
@@ -3218,12 +3230,12 @@ function computeLateContactFeatures(win) {
   //    稍晚带 [0.20,0.30) → 教练再 5%。Yangky 52% 误报属标注口径问题（待 B 方案复核）。
   let verdict = "正常", hint = "";
   if (fwd_pos != null) {
-    if (fwd_pos < 0.20 || fwd_ms < 45) { verdict = "击球过晚"; hint = "早架拍、早启动"; }
-    else if (fwd_pos < 0.30) { verdict = "击球稍晚"; hint = "架拍稍晚，注意提前启动"; }
+    if (fwd_pos < 0.20 || fwd_ms < 45) { verdict = "击球过晚"; hint = "早点准备，身前击球"; }
+    else if (fwd_pos < 0.30) { verdict = "击球稍晚"; hint = "稍微早一点准备，会更从容"; }
   } else if (pk_vs_t0_ms > 30) {
-    verdict = "击球过晚"; hint = "早架拍、早启动";
+    verdict = "击球过晚"; hint = "早点准备，身前击球";
   } else if (pk_vs_t0_ms > 15) {
-    verdict = "击球稍晚"; hint = "架拍稍晚，注意提前启动";
+    verdict = "击球稍晚"; hint = "稍微早一点准备，会更从容";
   }
 
   return { pk_idx, pk_vs_t0_ms, t_rise_ms, v_idx, fwd_pos, fwd_ms, verdict, hint };
@@ -3299,6 +3311,9 @@ function onWindow(meta, data) {
       log(`丢弃窗口 seq=${meta.seq}：${whyText}`
         + `（不记录不分析；累计 暂停丢 ${pausedDropsN} · 捡球丢 ${pickupDropsN} · 低速丢 ${slowDropsN}）`, "log-info");
     }
+    // [B175] 被屏蔽窗（低速/捡球/暂停）球速统一显示 --，不保留上一拍数字
+    const svG = $("speedVal"); if (svG) svG.textContent = "--";
+    setGauge(null);
     $("reasmStat").textContent = parser.reasmStat;
     return;
   }
@@ -3471,7 +3486,12 @@ function onWindow(meta, data) {
     $("speedVal").textContent = spd.kmh.toFixed(0);
     setGauge(spd.kmh);
   } else if (frameHit) {
-    $("speedVal").textContent = "—";  // 2026-11-28：打框仅屏蔽球速，其余判决项照常评估显示
+    $("speedVal").textContent = "--";  // 打框仅屏蔽球速：统一显示 --，其余判决项照常评估
+    setGauge(null);
+  } else {
+    // [B175] 非有效窗 / 饱和判废 / 无有效数据：球速统一显示 --，不沿用上一拍数字
+    if (meta) meta.speedKmh = null;
+    const sv = $("speedVal"); if (sv) sv.textContent = "--";
     setGauge(null);
   }
   meta.milestone = updateStreak(res, meta);   // combo / achieve / null
@@ -3544,10 +3564,13 @@ $("winSel").addEventListener("change", () => {
   updateDiagnosis(w);
   qmRender(w);                  // [B159] 切换历史窗口时同步刷新姿态指标
   view.render(w.data, w.qc.info.peakIdx, w.meta.t0Index);
-  if (isQcOk(w.qc.code, w.meta)) {
-    const spd = estimateSpeed(w.data);
-    $("speedVal").textContent = spd.kmh.toFixed(0);
-    setGauge(spd.kmh);
+  // [B175] 历史窗球速只复用到窗时已通过屏蔽校验的 meta.speedKmh；被屏蔽显示 --
+  if (w.meta && Number.isFinite(w.meta.speedKmh)) {
+    $("speedVal").textContent = w.meta.speedKmh.toFixed(0);
+    setGauge(w.meta.speedKmh);
+  } else {
+    $("speedVal").textContent = "--";
+    setGauge(null);
   }
 });
 
@@ -4690,7 +4713,7 @@ function nfCompute(data, t0, form) {
     }
   }
 
-  // 8) 拍面控制（判决用）：姿态解算 tilt 角跨击球点 FACE_T10_MS → FACE_P80_MS 的变化
+  // 8) 拍面控制（判决用）：SFLP 拍面角跨击球点 FACE_T10_MS → FACE_P80_MS 的变化
   //    门限 = 教练 98 拍 clean Δtilt 分布的 p10 (−35.5°) 与 p90 (+26.6°)
   let tilt_t10 = NaN, tilt_p80 = NaN, d_tilt_judge = NaN;
   let face_flip_judge = "—", face_flip_score = 0;
@@ -4949,6 +4972,8 @@ function diagnoseSwing(data, t0, form, side) {
 function sessionSweetRate() {
   let n = 0, wide = 0;
   for (const w of sessionWindows) {
+    // [B175] 锚点窗不进入训练页（postTrainingShotFromWindow 跳过），首页甜区率同样排除，保证两处同组口径一致
+    if (w.meta && w.meta.isAnchor) continue;
     const qc = w.qc ? w.qc.code : null;
     if (!(qc ? isQcUsable(qc, w.meta) : true)) continue;
     const f = w.meta && w.meta.frame;
@@ -5046,25 +5071,22 @@ function updateDiagnosis(w) {
   warmGauge($("miniBack"), vol && Number.isFinite(vol.pre_deg) ? vol.pre_deg : null, 200, true);
   warmGauge($("miniRight"), vol && Number.isFinite(vol.post_deg) ? vol.post_deg : null, 240, true);
 
-  // 拍面角（T0 开合角，0=竖直，+90=水平；草案只展示不开阈值判决）
-  let fdeg = null;
-  try {
-    // 与轨迹页 T0（t=0，固件 relocateT0 已对齐到 idx186）严格同点；不再用低 g 回填后的 findT0Index
-    fdeg = faceDegCourtAt(w, PROTO.WINDOW.T0_INDEX);
-  } catch (_) { fdeg = null; }
+  // [B175] 拍面角（T0，与轨迹页/训练页同一条 SFLP 链）：只展示，不评价、不亮警示灯
+  let fm = null;
+  try { fm = faceMetricsAtT0(w); } catch (_) { fm = null; }
+  const fdeg = fm && fm.tilt != null && Number.isFinite(fm.tilt) ? fm.tilt : null;
   const faceEl = $("faceChip"), tellF = $("tellFace");
-  const faceOk = fdeg != null && Number.isFinite(fdeg);
+  const faceOk = fdeg != null;
   if (faceEl) {
-    const fn = faceOk ? Math.round(fdeg) : 0;
     faceEl.textContent = faceOk
-      ? `击球点拍面 ${Math.abs(fn) <= 5 ? "方正" : (fn > 0 ? "打开" : "关闭")} ${fn > 0 ? "+" : ""}${fn}°`
+      ? `击球点拍面 ${faceAngleWord(fdeg)} ${fmtFaceDeg(fdeg)}`
       : "击球点拍面 —";
-    faceEl.classList.toggle("open", faceOk && fdeg > 15);
+    faceEl.classList.remove("open");
   }
-  if (tellF) tellF.className = "wlt" + (faceOk && Math.abs(fdeg) > 15 ? " warn" : "");
+  if (tellF) tellF.className = "wlt";
 
   // 话术提示（影子期停更，沿用旧口径直到基线稳定后正式启用 vol 文案）
-  if (!isQcOk(w.qc.code, w.meta)) { idle("（非有效击球窗，不做动作诊断）"); return; }
+  if (!isQcUsable(w.qc.code, w.meta)) { idle("（非有效击球窗，不做动作诊断）"); return; }
   const t0 = w.meta.t0Index != null ? w.meta.t0Index : findT0Index(w.data);
   const d = diagnoseSwing(w.data, t0, w.meta.form, side);
   w.diag = d;
@@ -5077,7 +5099,7 @@ function updateDiagnosis(w) {
     ? `（引拍 ${Math.round(vol.pre_deg)}° / 随挥 ${Math.round(vol.post_deg)}°）` : "";
   let tip, col = "";
   if (d.tbVerdict === "无") { tip = `引拍不足：球拍没有充分向后拉开，先解决引拍${volTxt}`; col = "var(--fail)"; }
-  else if (lateAbn) { tip = `${late.verdict}：${late.hint || "早架拍、早启动"}${volTxt}`; col = "var(--warn)"; }
+  else if (lateAbn) { tip = `${late.verdict}：${late.hint || "早点准备，身前击球"}${volTxt}`; col = "var(--warn)"; }
   else if (vol && vol.confidence === "low") { tip = `这一球动作幅度测不准（拍速过低或没找到换向点），不下结论${volTxt}`; col = "var(--warn)"; }
   else if (d.ftVerdict === "不足") { tip = `随挥不足：触球后没有把球拍送完整${volTxt}`; col = "var(--fail)"; }
   else if (d.tbGate) { tip = `这一球引拍有点赶，试着把拍子再向后拉一点${volTxt}`; col = "var(--warn)"; }
@@ -5201,11 +5223,20 @@ function updateStreak(res, meta) {
 // 一次只报最严重一项：引拍缺失是根本原因，此时不再提随挥（与 updateDiagnosis 同原则）
 function pickVoice(w, frameRes, spd) {
   const d = (w && w.diag) || {};
-  if (frameRes && frameRes.hit) return ["frame_hit", null];
+  const qcFrame = !!(w && w.qc && w.qc.code === QC.FAIL_FRAME_HIT);
+  if ((frameRes && frameRes.hit) || qcFrame) return ["frame_hit", null];
+  const side = (w && w.meta && w.meta.strokeFhBh && w.meta.strokeFhBh.side) || "";
+  // [B175] 击球时机：只对「击球过晚」提示，稍晚不播报；反手不播
+  if (side !== "反手" && w && w.meta && w.meta.late && w.meta.late.verdict === "击球过晚") return ["timing", null];
   if (d.tbVerdict === "无" || d.tbGate) return ["backswing", null];
   if (d.ftVerdict === "不足" || d.ftGate) return ["followthrough", null];
+  // [B175] 拍面角只在打开超过 15° 时语音提醒「稍压点拍面」
+  try {
+    const fm = faceMetricsAtT0(w);
+    if (fm && fm.tilt != null && fm.tilt > 15) return ["face_open", null];
+  } catch (_) {}
   if (w && w.meta && w.meta.milestone) return [w.meta.milestone, null];
-  if (!spd) return ["speed", { v: "—" }];
+  if (!spd) return ["speed", { v: "--" }];
   return ["speed", { v: spd.kmh.toFixed(0) }];
 }
 
@@ -6424,11 +6455,11 @@ const COURT = {
       const flipped = devFraw > 90;
       const devF = flipped ? 180 - devFraw : devFraw;      // 拍面不分正反：翻面时取补角
       const devH = Math.abs(Math.atan2(hC[0], hC[1])) * 180 / Math.PI;   // 纯偏航误差（不含倾斜）
-      const ok = devH < 5 && maxDeg < 2;      // Z 已用重力，拍面倾角不参与判定，仅提示
+      const ok = devH < 5 && maxDeg < 2;      // Z 已用重力，拍面角不参与判定，仅提示
       this.pending = false; this.close();
       const st = $("courtVerifyStat");
-      if (st) st.textContent = `拍柄偏 ${devH.toFixed(1)}°、稳定度 ${maxDeg.toFixed(2)}°、拍面倾角 ${devF.toFixed(1)}°${flipped ? "（翻面）" : ""} · ${ok ? "通过" : "偏差偏大"}`;
-      log(`[校验] 拍柄偏 ${devH.toFixed(1)}°、稳定度 ${maxDeg.toFixed(2)}°、拍面倾角 ${devF.toFixed(1)}°${flipped ? "（翻面）" : ""} → ${ok ? "通过" : "偏差偏大"}`,
+      if (st) st.textContent = `拍柄偏 ${devH.toFixed(1)}°、稳定度 ${maxDeg.toFixed(2)}°、拍面角 ${devF.toFixed(1)}°${flipped ? "（翻面）" : ""} · ${ok ? "通过" : "偏差偏大"}`;
+      log(`[校验] 拍柄偏 ${devH.toFixed(1)}°、稳定度 ${maxDeg.toFixed(2)}°、拍面角 ${devF.toFixed(1)}°${flipped ? "（翻面）" : ""} → ${ok ? "通过" : "偏差偏大"}`,
           ok ? "log-pass" : "log-warn");
       connLogAdd({ event: "court_verify", device: this.addr, note: `dFace=${devF.toFixed(1)} flip=${flipped ? 1 : 0} dHandle=${devH.toFixed(1)} maxDeg=${maxDeg.toFixed(2)} ok=${ok ? 1 : 0}` });
       return;
@@ -6786,7 +6817,11 @@ function syncJudge() {
   const fr = badgeState("frameBadge"), sq = badgeState("nfSqz");
   const tf = $("tellFrame"), ts = $("tellSqz");
   if (tf) tf.className = "wlt" + (fr.cls === "fail" ? " bad" : fr.cls === "warn" ? " warn" : "");
-  if (ts) ts.className = "wlt" + (sq.cls === "fail" ? " bad" : sq.cls === "warn" ? " warn" : "");
+  // [B175] 击球时机灯：只有「击球过晚」亮，「稍晚」不亮；反手不亮
+  const sideNow = currentWindow && currentWindow.meta && currentWindow.meta.strokeFhBh
+    ? currentWindow.meta.strokeFhBh.side : "";
+  const sqHard = sq.txt === "击球过晚" && sideNow !== "反手";
+  if (ts) ts.className = "wlt" + (sqHard ? (sq.cls === "fail" ? " bad" : " warn") : "");
   homeWarnSync();
 }
 if ($("judgeRaw")) {
@@ -9052,10 +9087,11 @@ function homeWarnSync() {
     const el = $(id);
     if (el) el.className = "hm-warn-ico " + (type || "idle");
   };
-  const tf = cls("tellFrame"), ts = cls("tellSqz"), tfa = cls("tellFace");
+  const tf = cls("tellFrame"), ts = cls("tellSqz");
   set("warnFrame", /\bbad\b|\bwarn\b/.test(tf) ? "red" : "");
   set("warnSqz", /\bbad\b|\bwarn\b/.test(ts) ? "yellow" : "");
-  set("warnFace", /\bbad\b|\bwarn\b/.test(tfa) ? "yellow" : "");
+  // [B175] 拍面角不亮警示灯
+  set("warnFace", "");
 }
 function homeRender() {
   const s = reviewSummarize();
@@ -9093,7 +9129,7 @@ function homeRender() {
     homeSet("baseSpeed", `基线 ${Math.round(trBaseSpeed || 0)} · ${nm} ${trBase.dateShort || ""}`.trim());
     if (baseEl) {
       const fDesc = trBase.faceMedian != null && Number.isFinite(Number(trBase.faceMedian))
-        ? (() => { const fn = Math.round(Number(trBase.faceMedian)); return (fn > 0 ? "+" : "") + fn + "°（" + (Math.abs(fn) <= 5 ? "方正" : (fn > 0 ? "打开" : "关闭")) + "）"; })()
+        ? (() => { const fn = Number(trBase.faceMedian); return fmtFaceDeg(fn, true) + "（" + faceAngleWord(fn) + "）"; })()
         : "|角| " + Math.round(trBase.faceAbsMedian || 0) + "°";
       baseEl.title = `个人基线 · ${trBase.date || ""} · ${trBase.playerName || "未署名"}${trBase.racketLabel ? " · " + trBase.racketLabel : ""}｜均速 ${Math.round(trBaseSpeed || 0)} km/h · 早引拍 ${Math.round(trBase.earlyMs || 0)} ms · 甜区 ${Math.round((trBase.sweetRate || 0) * 100)}% · 拍面中位 ${fDesc}`;
     }
@@ -9124,27 +9160,36 @@ function homeRender() {
   if ($("comboRow")) $("comboRow").classList.toggle("is-idle", !s.streak);
 
   // 主表下方本组均速
-  homeSet("gaugeSub", s.avgSpeed ? `本组均速 ${Math.round(s.avgSpeed)}` : "本组均速 —");
+  homeSet("gaugeSub", s.avgSpeed ? `本组均速 ${Math.round(s.avgSpeed)}` : "本组均速 --");
 
-  // 五个小表
+  // 小表（拍面角/相对拍面角与轨迹页、训练页同一条 SFLP 链）
   const w = currentWindow;
-  let fdeg = null;
+  let fm = null;
   try {
-    if (w && w.meta) {
-      // 与轨迹页 T0（idx186）同一点，避免低 g 回填导致 T0 偏移时拍面角与轨迹页不一致
-      fdeg = faceDegCourtAt(w, PROTO.WINDOW.T0_INDEX);
-    }
-  } catch (_) { fdeg = null; }
-  const face = fdeg != null && Number.isFinite(fdeg) ? fdeg : null;
+    if (w && w.meta) fm = faceMetricsAtT0(w);
+  } catch (_) { fm = null; }
+  const face = fm && fm.tilt != null && Number.isFinite(fm.tilt) ? fm.tilt : null;
+  const faceRel = fm && fm.swing != null && Number.isFinite(fm.swing) ? fm.swing : null;
   const faceEl = $("stFaceVal");
   if (faceEl) {
-    faceEl.textContent = face != null ? `${Math.round(face)}°` : "—";
-    faceEl.classList.toggle("good", face != null && Math.abs(face) <= 15);
+    faceEl.textContent = face != null ? fmtFaceDeg(face) : "—";
+    faceEl.classList.remove("good");
+    faceEl.classList.toggle("long", face != null && faceEl.textContent.length >= 6);
   }
-  homeSet("stFaceLbl", face == null ? "拍面角"
-    : Math.abs(face) <= 5 ? "拍面角·方正"
-    : face > 0 ? "拍面角·打开" : "拍面角·关闭");
+  homeSet("stFaceLbl", face == null ? "拍面角" : "拍面角·" + faceAngleWord(face));
   statRing($("statFace"), face, -30, 30);
+  const faceRelEl = $("stFaceRelVal");
+  if (faceRelEl) {
+    faceRelEl.textContent = faceRel != null ? fmtFaceDeg(faceRel, true) : "—";
+    faceRelEl.classList.toggle("long", faceRel != null && faceRelEl.textContent.length >= 6);
+  }
+  if (faceRel != null) {
+    const rr = Math.round(faceRel * 10) / 10;
+    homeSet("stFaceRelLbl", "相对拍面角·" + (Math.abs(rr) < 0.05 ? "正对" : rr > 0 ? "打开" : "关闭"));
+  } else {
+    homeSet("stFaceRelLbl", "相对拍面角");
+  }
+  statRing($("statFaceRel"), faceRel, -45, 45);
 
   const beMs = backswingEndMsOf(w);
   const beSec = Number.isFinite(beMs) ? Math.abs(beMs) / 1000 : null;
@@ -9203,7 +9248,7 @@ function homeRender() {
 
   // HUD
   homeSet("hudBalls", balls || 0);
-  homeSet("hudAvg", s.avgSpeed ? Math.round(s.avgSpeed) : "—");
+  homeSet("hudAvg", s.avgSpeed ? Math.round(s.avgSpeed) : "--");
   const sr = sessionSweetRate();
   homeSet("vSweet", sr && sr.n ? Math.round(sr.rate * 100) + "%" : "—");
 
@@ -9280,7 +9325,7 @@ function reviewRender() {
   const prev = idx > 0 ? db.sessions[idx - 1]
              : (idx < 0 && db.sessions.length ? db.sessions[db.sessions.length - 1] : null);
 
-  $("rvMaxSpeed").textContent = s.maxSpeed > 0 ? s.maxSpeed.toFixed(0) : "—";
+  $("rvMaxSpeed").textContent = s.maxSpeed > 0 ? s.maxSpeed.toFixed(0) : "--";
   $("rvBalls").textContent = s.balls || "—";
   $("rvSide").textContent = (s.fh + s.bh) > 0 ? `${s.fh} / ${s.bh}` : "—";
   $("rvRate").textContent = s.balls ? Math.round(s.rate * 100) + "%" : "—";
@@ -9289,7 +9334,7 @@ function reviewRender() {
   // 首页 HUD（2026-12-05 重做）
   const hud = (id, v) => { const el = $(id); if (el) el.textContent = v; };
   hud("hudBalls", s.balls || "—");
-  hud("hudAvg", s.avgSpeed ? Math.round(s.avgSpeed) : "—");
+  hud("hudAvg", s.avgSpeed ? Math.round(s.avgSpeed) : "--");
   hud("hudStreak", s.bestStreak || "—");
   const whipMed = [s.whipFhMed, s.whipBhMed].filter(Number.isFinite);
   hud("hudWhip", whipMed.length ? Math.round(whipMed.reduce((a, b) => a + b, 0) / whipMed.length) : "—");
@@ -9399,7 +9444,7 @@ function shareDraw(s, db, n, prev) {
   tx("少儿网球 · 训练记录", 80, 192, 28, "#8ea3b8");
 
   tx("本次最快球速", 80, 330, 32, "#8ea3b8");
-  const big = s.maxSpeed > 0 ? s.maxSpeed.toFixed(0) : "—";
+  const big = s.maxSpeed > 0 ? s.maxSpeed.toFixed(0) : "--";
   tx(big, 80, 470, 156, "#ffffff", 800);
   const bw = g.measureText(big).width;
   tx("km/h", 80 + bw + 18, 470, 40, "#6ee7ff", 500);
@@ -10418,6 +10463,77 @@ function faceDegCourtAt(w, idx) {
   return Math.asin(Math.max(-1, Math.min(1, f[2] * sg))) * 180 / Math.PI;
 }
 
+// [B175] 拍面角统一口径：0 附近=垂直，后仰=打开，前倾=关闭；只展示数值，不做好坏评价
+function faceAngleWord(deg) {
+  const r = Math.round(Number(deg) * 10) / 10;
+  if (!Number.isFinite(r)) return "—";
+  if (Math.abs(r) < 0.05) return "垂直";
+  return r > 0 ? "打开" : "关闭";
+}
+function fmtFaceDeg(deg, withPlus) {
+  const r = Math.round(Number(deg) * 10) / 10;
+  if (!Number.isFinite(r)) return "--";
+  const rr = Object.is(r, -0) ? 0 : r;
+  return (withPlus && rr > 0 ? "+" : "") + rr.toFixed(1) + "°";
+}
+// 拍面法向与运动矢量的有符号夹角（正=相对挥拍向上打开，负=向下关闭）
+// 与 traj3d.html 的 faceSwingAngle 同一公式
+function faceSwingAngleIndex(n, v) {
+  const unit = a => { const m = Math.hypot(a[0], a[1], a[2]); return m < 1e-7 ? [1, 0, 0] : [a[0] / m, a[1] / m, a[2] / m]; };
+  const clampv = (x, a, b) => Math.max(a, Math.min(b, x));
+  let nv = unit(n);
+  const vv = unit(v);
+  let c = clampv(nv[0] * vv[0] + nv[1] * vv[1] + nv[2] * vv[2], -1, 1);
+  if (c < 0) { nv = [-nv[0], -nv[1], -nv[2]]; c = -c; }
+  let ax = [vv[1], -vv[0], 0];
+  const am = Math.hypot(ax[0], ax[1], ax[2]);
+  if (am < 1e-6) return null;
+  ax = [ax[0] / am, ax[1] / am, ax[2] / am];
+  const cx = vv[1] * nv[2] - vv[2] * nv[1];
+  const cy = vv[2] * nv[0] - vv[0] * nv[2];
+  const cz = vv[0] * nv[1] - vv[1] * nv[0];
+  const s = cx * ax[0] + cy * ax[1] + cz * ax[2];
+  return Math.atan2(s, c) * 180 / Math.PI;
+}
+const __shot3DCache = new WeakMap();
+function shot3DWorldOf(w) {
+  if (!w) return null;
+  if (__shot3DCache.has(w)) return __shot3DCache.get(w);
+  let s = null;
+  try { s = buildShot3DWorld(w); } catch (_) { s = null; }
+  if (s) __shot3DCache.set(w, s);
+  return s;
+}
+const __faceMetricsCache = new WeakMap();
+// 首页 / 训练页 / 轨迹页共同基准：T0 拍面角与相对拍面角（拍面法向 vs T0 拍头速度方向）
+function faceMetricsAtT0(w) {
+  if (!w) return { tilt: null, swing: null };
+  if (__faceMetricsCache.has(w)) return __faceMetricsCache.get(w);
+  let tilt = null, swing = null;
+  try {
+    tilt = faceDegCourtAt(w, PROTO.WINDOW.T0_INDEX);
+    const s = shot3DWorldOf(w);
+    if (s && s.t && s.head && s.normal && s.head.length) {
+      let t0i = 0, bd = Infinity;
+      for (let i = 0; i < s.t.length; i++) {
+        const d = Math.abs(s.t[i]);
+        if (d < bd) { bd = d; t0i = i; }
+      }
+      const n = s.normal[t0i];
+      if (n) {
+        const tn = Math.asin(Math.max(-1, Math.min(1, n[2]))) * 180 / Math.PI;
+        if (Number.isFinite(tn)) tilt = tn;
+        const a = Math.max(0, t0i - 1), b = Math.min(s.head.length - 1, t0i + 1);
+        const vv = [s.head[b][0] - s.head[a][0], s.head[b][1] - s.head[a][1], s.head[b][2] - s.head[a][2]];
+        swing = faceSwingAngleIndex(n, vv);
+      }
+    }
+  } catch (_) {}
+  const res = { tilt, swing };
+  __faceMetricsCache.set(w, res);
+  return res;
+}
+
 // 每窗 396 样本 → 世界系握点/拍头/拍杆/拍面横轴/法向（step=2，198 帧）
 // 链路与 analysis/_analyze_200213.py 1:1：
 //   q_raw → 静止门 q_fix → 板级修正 → 球场朝向 q_wc → 世界系加速度
@@ -10566,7 +10682,7 @@ function backswingEndMsOf(w) {
   if (__beMsCache.has(w)) return __beMsCache.get(w);
   let ms = null;
   try {
-    const shot = buildShot3DWorld(w);
+    const shot = shot3DWorldOf(w);
     if (shot && Number.isFinite(shot.beMs)) ms = shot.beMs;
   } catch (_) { ms = null; }
   if (ms != null) __beMsCache.set(w, ms);
@@ -10797,7 +10913,7 @@ function trajCreateIframe() {
   return trajIframe;
 }
 function trajLoadShot(w, source, liveId) {
-  const shot = buildShot3DWorld(w);
+  const shot = shot3DWorldOf(w);
   if (!shot) return null;
   trajKey = trajWindowKey(w);
   trajShownWindow = w;
@@ -10964,7 +11080,7 @@ function openTraining() {
   const ov = $("trainingOverlay"), fr = $("trainingFrame");
   if (!ov || !fr) return;
   const src = fr.getAttribute("src");
-  if (!src || src === "about:blank") fr.src = "training.html?embed=1&v=20261230a";
+  if (!src || src === "about:blank") fr.src = "training.html?embed=1&v=20261231a";
   ov.hidden = false;
   trainingWallMode = false;
   trainingMode = "action";
@@ -10989,10 +11105,13 @@ function postTrainingShotFromWindow(w, meta, res, frameHit) {
   if (!(isQcOk(res.code, meta) || frameHit)) { tdiag("qc"); return; }
   let face = null;
   try {
-    // 训练页拍面与轨迹页 T0 同点（idx186），保证两边看到同一个打开/关闭符号
-    const f = faceDegCourtAt(w, PROTO.WINDOW.T0_INDEX);
-    if (f != null && Number.isFinite(f)) face = Math.round(f);
+    // 训练页拍面与首页/轨迹页 T0 同一条 SFLP 链，保留 0.1° 与页面显示一致
+    const fm = faceMetricsAtT0(w);
+    if (fm.tilt != null && Number.isFinite(fm.tilt)) face = Math.round(fm.tilt * 10) / 10;
   } catch (_) {}
+  const frm = meta.frame || {};
+  // [B175] 甜区宽门限 7.2：与首页甜区率/甜区徽标同口径（含固件 FRAME_HIT）
+  const wideMiss = !!(frm.wideHit || frm.hit) || res.code === QC.FAIL_FRAME_HIT;
   const vol = meta.vol || {};
   const sideRaw = meta.strokeFhBh && meta.strokeFhBh.side;
   const side = sideRaw === "正手" || sideRaw === "反手" ? sideRaw : "";
@@ -11006,7 +11125,7 @@ function postTrainingShotFromWindow(w, meta, res, frameHit) {
     pre: vol.pre_deg != null && Number.isFinite(vol.pre_deg) ? Math.round(vol.pre_deg) : null,
     post: vol.post_deg != null && Number.isFinite(vol.post_deg) ? Math.round(vol.post_deg) : null,
     whip: whipScore != null && Number.isFinite(Number(whipScore)) ? Math.round(Number(whipScore)) : null,
-    sweet: !frameHit,
+    sweet: !wideMiss,
     side: side,
     quatMissing: !(meta.quat && meta.quat.length)
   };
