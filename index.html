@@ -1364,7 +1364,12 @@
 // B162：修打框图标不亮——固件 FRAME_HIT 使 QC=FAIL_FRAME_HIT，被当成"非有效窗"整窗作废。
 //   新增 isQcUsable（打框窗展示有效），打框窗只屏蔽球速，图标/识别项/连击不中断。
 // B163：三段扇面改为按动作相位切分（累计竖直轴转角的极值），fan 改为全程 0..末 且等于三段之和。
-const APP_BUILD = "APP-Step5-B175-20261231";
+const APP_BUILD = "APP-Step5-B176-20270102";
+// [B176] App 轨迹页改进（R-01~R-10，App 不处理视频）：
+//   R-01 统一 shot 契约（app/shot.schema.json）；R-02 qfix 继承/重试 + 禁止静默 pose_only（页面徽标+原因码）；
+//   R-03 逐样本 ts_us / 8 锚点真实时间轴，缺失回退 nominal 并告警；R-04 逐拍航向 manual/auto90/qwc_only（同源 render_overrides）；
+//   R-05 __trajCap 确定性捕获；R-06 侧/前/顶/自由视角+统一取景+方向指示；R-07 时间冷暖渐变/未来虚线/关键帧形状/白杆绿头蓝握点黄法向；
+//   R-08 QA 诊断面板与 PNG/shot JSON 导出；R-10 tools/app_traj_regression.py 四时刻截图+QA CSV。sw v115。
 // [B175] 试用版 T1：① 球速屏蔽三处统一，屏蔽显示「--」；② 打框语音改「盯准击球点」；
 //   ③ 训练页甜区命中改宽门限 7.2；④ 击球时机灯只「过晚」亮、反手不亮，语音「早点准备，身前击球」；
 //   ⑤ 拍面角统一 SFLP 同源（首页/轨迹页/训练页），新增相对拍面角，命名改打开/关闭/垂直；技术页 face_tilt/Δtilt 原链不动。sw v114。
@@ -10286,42 +10291,150 @@ const tabBtns = Array.from(document.querySelectorAll(".tab"));
 let trajIframe = null, trajPendingShot = null, trajKey = "";
 let trajSelectedId = -1, trajToken = 0, trajShownWindow = null, trajSource = null;
 
-// 静止门重力对齐：只有前 50 样本确实静止才估计 q_fix，否则回退单位阵。
-// 与 analysis/sflp_metrics.window_fix + axis_fix.estimate_gravity_fix 1:1。
-function trajWorldQFix(w) {
-  const q = w.meta.quat, d = w.data;
-  const N = Math.min(50, d[0].length);
-  const acc = [];
-  let sx = 0, sy = 0, sz = 0, gm = 0, n = 0;
-  for (let i = 0; i < N; i++) {
-    const a = [d[0][i], d[1][i], d[2][i]];
-    if (Math.hypot(a[0], a[1], a[2]) <= 0.2) continue;
-    acc.push(a);
-    sx += a[0]; sy += a[1]; sz += a[2];
-    gm += Math.hypot(d[3][i], d[4][i], d[5][i]) * 180 / Math.PI;
-    n++;
-  }
-  if (n < 10) return [1, 0, 0, 0];
-  const mean = [sx / n, sy / n, sz / n];
-  const aNorm = Math.hypot(mean[0], mean[1], mean[2]);
-  let std = 0;
-  for (const a of acc) std += Math.hypot(a[0] - mean[0], a[1] - mean[1], a[2] - mean[2]);
-  std /= n;
-  if (Math.abs(aNorm - 1) > 0.15 || gm / n > 60 || std > 0.10) return [1, 0, 0, 0];
-  // 半球对齐后平均
-  const ref = [q[0], q[1], q[2], q[3]];
-  let qw = 0, qx = 0, qy = 0, qz = 0;
-  for (let i = 0; i < N; i++) {
-    const s = (q[i*4]*ref[0] + q[i*4+1]*ref[1] + q[i*4+2]*ref[2] + q[i*4+3]*ref[3]) < 0 ? -1 : 1;
-    qw += s * q[i*4]; qx += s * q[i*4+1]; qy += s * q[i*4+2]; qz += s * q[i*4+3];
-  }
-  const qn = Math.hypot(qw, qx, qy, qz);
-  if (!(qn > 1e-9)) return [1, 0, 0, 0];
-  const qStatic = [qw / qn, qx / qn, qy / qn, qz / qn];
-  const an = aNorm || 1;
-  const v = rotateVecByQuat(qStatic, [mean[0] / an, mean[1] / an, mean[2] / an]);
-  return quatFromTwoVectors(v, [0, 0, 1]);
+// [B176][R-01/R-02] 轨迹数据契约与降级元数据
+const TRAJ_SCHEMA_VERSION = "1.0";
+const TRAJ_GEOM = { L_HOOP: 0.63, L_TIP: 0.70, L_SWEET: 0.555, WRIST_TO_PALM: 0.0 };
+const TRAJ_ACC_MEAN_MAX = 4.0;   // -400~-150ms 残余加速度均值范数上限（m/s²）
+function trajQfixDeg(q) {
+  if (!q || q.length !== 4) return 0;
+  return 2 * Math.acos(Math.min(1, Math.abs(q[0]))) * 180 / Math.PI;
 }
+const __trajQfixByDev = new Map();
+const __trajQfixResolving = new WeakSet();
+const __trajWorldQfixCache = new WeakMap();
+const __trajQfixMeta = new WeakMap();
+
+// 任意起点的重力对齐估计（与 analysis/sflp_metrics.window_fix 同公式）
+function trajEstimateFixAt(w, start, len) {
+  try {
+    const d = w.data, NS = Math.min(PROTO.WINDOW.samples, d[0].length);
+    const end = Math.min(NS, start + len);
+    if (end - start < 10) return null;
+    const acc = [];
+    let sx = 0, sy = 0, sz = 0, gm = 0, n = 0;
+    let qw = 0, qx = 0, qy = 0, qz = 0, qn = 0, ref = null;
+    for (let i = start; i < end; i++) {
+      const a = [d[0][i], d[1][i], d[2][i]];
+      if (Math.hypot(a[0], a[1], a[2]) > 0.2) {
+        acc.push(a);
+        sx += a[0]; sy += a[1]; sz += a[2];
+        gm += Math.hypot(d[3][i], d[4][i], d[5][i]) * 180 / Math.PI;
+        n++;
+      }
+      const qi = quatRawAtIdx(w, i);
+      if (qi) {
+        if (!ref) ref = qi;
+        const sg = (qi[0]*ref[0] + qi[1]*ref[1] + qi[2]*ref[2] + qi[3]*ref[3]) < 0 ? -1 : 1;
+        qw += sg * qi[0]; qx += sg * qi[1]; qy += sg * qi[2]; qz += sg * qi[3];
+        qn++;
+      }
+    }
+    if (n < 10 || qn < 1) return null;
+    const mean = [sx / n, sy / n, sz / n];
+    const aNorm = Math.hypot(mean[0], mean[1], mean[2]);
+    let std = 0;
+    for (const a of acc) std += Math.hypot(a[0] - mean[0], a[1] - mean[1], a[2] - mean[2]);
+    std /= n;
+    const qnorm = Math.hypot(qw, qx, qy, qz);
+    if (!(qnorm > 1e-9)) return null;
+    const qStatic = [qw / qnorm, qx / qnorm, qy / qnorm, qz / qnorm];
+    const an = aNorm || 1;
+    const v = rotateVecByQuat(qStatic, [mean[0] / an, mean[1] / an, mean[2] / an]);
+    const qf = quatFromTwoVectors(v, [0, 0, 1]);
+    return { q: qf, deg: trajQfixDeg(qf), aNorm, gyroMean: gm / n, std, n };
+  } catch (_) { return null; }
+}
+// 同场前序有效 q_fix 继承（R-02 降级第 1 级）
+function trajInheritPrevQFix(w) {
+  try {
+    const dev = String((w.meta && (w.meta.deviceName || w.meta.device_name || w.meta.dev)) || "");
+    const cur = Number(w.meta && w.meta.seq);
+    if (typeof sessionWindows !== "undefined" && Array.isArray(sessionWindows) && sessionWindows.includes(w)) {
+      const prevs = sessionWindows.filter(x => x && x !== w && x.meta &&
+        Number.isFinite(Number(x.meta.seq)) && Number(x.meta.seq) < cur &&
+        (!dev || String(x.meta.deviceName || x.meta.device_name || x.meta.dev || dev) === dev))
+        .sort((a, b) => Number(b.meta.seq) - Number(a.meta.seq));
+      for (const p of prevs) {
+        const q = trajWorldQFix(p);
+        const pm = __trajQfixMeta.get(p) || {};
+        if (q && trajQfixDeg(q) > 0.05) {
+          return { q, sourceSeq: pm.sourceSeq != null ? pm.sourceSeq : (p.meta && p.meta.seq) };
+        }
+      }
+    }
+    const last = __trajQfixByDev.get(dev);
+    if (last && last.q && trajQfixDeg(last.q) > 0.05) return { q: last.q, sourceSeq: last.seq };
+  } catch (_) {}
+  return null;
+}
+// R-02 降级第 2 级：放宽静止门限，或找击球前低角速度段重估重力对齐
+function trajRetryStaticQFix(w) {
+  try {
+    const NS = Math.min(PROTO.WINDOW.samples, w.data[0].length);
+    const maxStart = Math.min(NS, 170);
+    let best = null;
+    for (const len of [50, 30, 24]) {
+      for (let start = 0; start + len <= maxStart; start += 8) {
+        const e = trajEstimateFixAt(w, start, len);
+        if (!e || e.deg <= 0.05) continue;
+        if (Math.abs(e.aNorm - 1) > 0.20 || e.gyroMean > 60 || e.std > 0.20) continue;
+        const score = Math.abs(e.aNorm - 1) / 0.15 + e.gyroMean / 60 + e.std / 0.10 + start * 0.0005;
+        if (!best || score < best.score) best = { ...e, score, start, len };
+      }
+    }
+    return best;
+  } catch (_) { return null; }
+}
+// 统一解析：本拍静止 → 同场继承 → 放宽/低角速度重估 → 失败（identity, deg=0）
+function trajResolveQFix(w) {
+  if (!w) return { q: [1, 0, 0, 0], deg: 0, mode: "none", reason: "qfix_missing_static" };
+  if (__trajQfixMeta.has(w)) return __trajQfixMeta.get(w);
+  if (__trajQfixResolving.has(w)) return { q: [1, 0, 0, 0], deg: 0, mode: "none", reason: "qfix_missing_static" };
+  if (w) __trajQfixResolving.add(w);
+  try {
+    let meta = null;
+    const local = trajEstimateFixAt(w, 0, 50);
+    if (local && local.deg > 1e-6 && Math.abs(local.aNorm - 1) <= 0.15 &&
+        local.gyroMean <= 60 && local.std <= 0.10) {
+      meta = { q: local.q, deg: local.deg, mode: "static" };
+    }
+    if (!meta) {
+      const inh = trajInheritPrevQFix(w);
+      if (inh && inh.q && trajQfixDeg(inh.q) > 1e-6) {
+        meta = { q: inh.q, deg: trajQfixDeg(inh.q), mode: "inherited", sourceSeq: inh.sourceSeq };
+      }
+    }
+    if (!meta) {
+      const retry = trajRetryStaticQFix(w);
+      // [R-02] 低角速度段重估只有在残余均值也通过硬门控时才采纳，避免为 pose_only 引入可疑朝向
+      if (retry && retry.q && retry.deg > 1e-6 &&
+          trajAccResidualForFix(w, retry.q) <= TRAJ_ACC_MEAN_MAX) {
+        meta = { q: retry.q, deg: retry.deg, mode: "retry", retryStart: retry.start, retryLen: retry.len };
+      }
+    }
+    if (!meta) meta = { q: [1, 0, 0, 0], deg: 0, mode: "none", reason: "qfix_missing_static" };
+    __trajQfixMeta.set(w, meta);
+    __trajWorldQfixCache.set(w, meta.q);
+    if (meta.deg > 0.05) {
+      const dev = String((w.meta && (w.meta.deviceName || w.meta.device_name || w.meta.dev)) || "");
+      if (dev) __trajQfixByDev.set(dev, { q: meta.q, seq: meta.sourceSeq != null ? meta.sourceSeq : (w.meta && w.meta.seq) });
+    }
+    return meta;
+  } finally {
+    if (w) __trajQfixResolving.delete(w);
+  }
+}
+function trajWorldQFix(w) {
+  if (w && __trajWorldQfixCache.has(w)) return __trajWorldQfixCache.get(w);
+  const info = trajResolveQFix(w);
+  __trajWorldQfixCache.set(w, info.q);
+  return info.q;
+}
+function trajQfixMeta(w) {
+  if (!w) return { q: [1, 0, 0, 0], deg: 0, mode: "none", reason: "qfix_missing_static" };
+  return trajResolveQFix(w);
+}
+
 
 // 原始四元数插值（不叠加 windowGravityFix），供轨迹同源计算使用
 function quatRawAtIdx(w, idx) {
@@ -10374,18 +10487,23 @@ function trajGripFlipped(w) {
 // 全窗姿态修正：qfix → 板级 → 握法 → 半球对齐 → SFLP 跳变缝合（与 analysis/sflp_quat.stitch_quat 同算法）
 // SFLP game 模式 q_x≡0，过 ±90° 偏航时会跳到另一解；不缝合会让 T0 拍面法向/轨迹整段跑偏
 const __trajQseqCache = new WeakMap();
-function trajCorrectedQuats(w) {
+function trajCorrectedQuats(w, qfixOverride) {
   if (!w || !w.meta || !w.meta.quat) return null;
-  if (__trajQseqCache.has(w)) return __trajQseqCache.get(w);
+  const useCache = qfixOverride === undefined;
+  if (useCache && __trajQseqCache.has(w)) return __trajQseqCache.get(w);
   const qraw = w.meta.quat, NQ = PROTO.QUAT.count;
   const dev = String(w.meta.deviceName || w.meta.device_name || w.meta.dev
     || (($("devName") || {}).textContent || ""));
-  const is02 = dev.indexOf("Sensor_02") >= 0;
+  // [B176] 与 analysis/axis_fix.py 同步：01/02 板均绕 X 轴 180° 安装（12-31 实测）
+  const is02 = dev.indexOf("Sensor_02") >= 0 || dev.indexOf("Sensor_01") >= 0;
   const gripFlip = trajGripFlipped(w);
   let qfix;
   try {
-    qfix = __trajQfixCache.get(w);
-    if (!qfix) { qfix = trajWorldQFix(w); __trajQfixCache.set(w, qfix); }
+    if (qfixOverride !== undefined) qfix = qfixOverride;
+    else {
+      qfix = __trajQfixCache.get(w);
+      if (!qfix) { qfix = trajWorldQFix(w); __trajQfixCache.set(w, qfix); }
+    }
     if (!qfix) qfix = [1, 0, 0, 0];
   } catch (_) { qfix = [1, 0, 0, 0]; }
   const qs = new Array(NQ);
@@ -10412,8 +10530,41 @@ function trajCorrectedQuats(w) {
       for (let i = k + 1; i < NQ; i++) qs[i] = quatMul(qinv, qs[i]);
     }
   }
-  __trajQseqCache.set(w, qs);
+  if (useCache) __trajQseqCache.set(w, qs);
   return qs;
+}
+// 候选 qfix 的 -400~-150ms 世界系残余加速度均值范数（供 R-02 重试门控）
+function trajAccResidualForFix(w, qfix) {
+  try {
+    const qs = trajCorrectedQuats(w, qfix);
+    if (!qs) return 99;
+    const NS = PROTO.WINDOW.samples, NQ = PROTO.QUAT.count, G = 9.80665;
+    const dev = String(w.meta.deviceName || w.meta.device_name || w.meta.dev
+      || (($("devName") || {}).textContent || ""));
+    const is02 = dev.indexOf("Sensor_02") >= 0 || dev.indexOf("Sensor_01") >= 0;
+    const gripFlip = trajGripFlipped(w);
+    const qwc0 = w.meta.q_wc || (w.meta.court_cal && w.meta.court_cal.q_wc) || COURT.q || null;
+    const qwcInv = (qwc0 && qwc0.length === 4) ? quatConj(qwc0) : [1, 0, 0, 0];
+    const T = trajTimeAxis(w).t;
+    let sx = 0, sy = 0, sz = 0, n = 0;
+    for (let i = 0; i < NS; i++) {
+      if (T[i] < -400 || T[i] > -150) continue;
+      const k0 = Math.min(quatKForIdx(i), NQ - 1);
+      let qq = qs[k0];
+      const i0 = idxForQuatK(k0);
+      if (i > i0 && k0 < NQ - 1) {
+        const i1 = idxForQuatK(k0 + 1);
+        qq = slerp(qs[k0], qs[k0 + 1], i1 > i0 ? (i - i0) / (i1 - i0) : 0);
+      }
+      const qwi = quatMul(qwcInv, qq);
+      const ax = w.data[0][i] * (gripFlip ? -1 : 1);
+      const ay = w.data[1][i] * (is02 ? -1 : 1) * (gripFlip ? -1 : 1);
+      const az = w.data[2][i] * (is02 ? -1 : 1);
+      const v = rotateVecByQuat(qwi, [ax, ay, az]);
+      sx += v[0] * G; sy += v[1] * G; sz += v[2] * G - G; n++;
+    }
+    return n ? Math.hypot(sx / n, sy / n, sz / n) : 99;
+  } catch (_) { return 99; }
 }
 function trajSampleQ(w, idx) {
   const qs = trajCorrectedQuats(w);
@@ -10426,6 +10577,139 @@ function trajSampleQ(w, idx) {
   const k1 = k0 + 1;
   const i1 = idxForQuatK(k1);
   return slerp(qs[k0], qs[k1], i1 > i0 ? (i - i0) / (i1 - i0) : 0);
+}
+// [B176][R-01] 姿态缝合残余最大单步角距（°），与 analysis/sflp_quat.stitch_quat 同口径
+const __trajStitchResCache = new WeakMap();
+function trajStitchResDeg(w) {
+  if (!w) return 0;
+  if (__trajStitchResCache.has(w)) return __trajStitchResCache.get(w);
+  let res = 0;
+  try {
+    const qs = trajCorrectedQuats(w);
+    if (qs && qs.length > 1) {
+      for (let k = 0; k < qs.length - 1; k++) {
+        const a = qs[k], b = qs[k + 1];
+        const dot = Math.min(1, Math.abs(a[0]*b[0] + a[1]*b[1] + a[2]*b[2] + a[3]*b[3]));
+        const ang = 2 * Math.acos(dot) * 180 / Math.PI;
+        if (ang > res) res = ang;
+      }
+    }
+  } catch (_) {}
+  __trajStitchResCache.set(w, res);
+  return res;
+}
+// [B176][R-03] 时间轴：优先逐样本 ts_us，其次窗口 8 锚点（硬件 µs），缺失/异常回退名义分段公式
+function trajTimeAxis(w) {
+  const NS = PROTO.WINDOW.samples;
+  const t = new Array(NS);
+  const nominalMs = i => trajTimeAtIdx(i) * 1000;
+  let src = "nominal", anchorsUsed = null;
+  try {
+    const ts = w && (w.ts_us || (w.meta && w.meta.ts_us));
+    if (ts && ts.length >= NS) {
+      const cum = new Array(NS);
+      cum[0] = 0;
+      let ok = true;
+      for (let i = 1; i < NS; i++) {
+        const d = ((Number(ts[i]) >>> 0) - (Number(ts[i - 1]) >>> 0)) >>> 0;
+        if (!Number.isFinite(d) || d <= 0 || d > 50000) { ok = false; break; }
+        cum[i] = cum[i - 1] + d;
+      }
+      const total = cum[NS - 1] / 1000;
+      if (ok && total > 1751 * 0.4 && total < 1751 * 2.5) {
+        const base = cum[PROTO.WINDOW.T0_INDEX];
+        for (let i = 0; i < NS; i++) t[i] = (cum[i] - base) / 1000;
+        src = "hw_ts";
+        anchorsUsed = { total_ms: total };
+      }
+    }
+  } catch (_) {}
+  try {
+    const a = w && w.meta && w.meta.anchors;
+    if (src === "nominal" && a && a.length >= 7 && !w.meta.tsQc && [0, 1, 2, 4, 5, 6].every(i => Number.isFinite(a[i]))) {
+      const d = (i, j) => ((a[j] - a[i]) >>> 0) / 1000;   // µs → ms，抗 32bit 回绕
+      const pre = d(0, 1), gap1 = d(1, 2), micro = d(2, 4), gap2 = d(4, 5), post = d(5, 6);
+      const okSpan = (x, exp) => Number.isFinite(x) && x > exp * 0.4 && x < exp * 2.5;
+      if (okSpan(pre, 137 / 120 * 1000) && okSpan(micro, 209 / 960 * 1000) &&
+          okSpan(post, 47 / 120 * 1000) && gap1 > 0 && gap1 < 100 && gap2 > 0 && gap2 < 100) {
+        const rel = [];
+        rel[0] = 0; rel[137] = pre; rel[138] = pre + gap1;
+        rel[347] = rel[138] + micro; rel[348] = rel[347] + gap2; rel[395] = rel[348] + post;
+        const t0i = PROTO.WINDOW.T0_INDEX;
+        const t186 = rel[138] + (t0i - 138) / (347 - 138) * (rel[347] - rel[138]);
+        for (let i = 0; i < NS; i++) {
+          let tu;
+          if (i <= 137) tu = rel[137] * i / 137;
+          else if (i <= 347) tu = rel[138] + (rel[347] - rel[138]) * (i - 138) / (347 - 138);
+          else tu = rel[348] + (rel[395] - rel[348]) * (i - 348) / (395 - 348);
+          t[i] = tu - t186;
+        }
+        src = "hw_anchor";
+        anchorsUsed = {
+          pre_hz: 137 / (pre / 1000), micro_hz: 209 / (micro / 1000), post_hz: 47 / (post / 1000),
+          gap1_ms: gap1, gap2_ms: gap2
+        };
+      }
+    }
+  } catch (_) {}
+  if (src !== "hw_anchor") {
+    for (let i = 0; i < NS; i++) t[i] = nominalMs(i);
+  }
+  t[PROTO.WINDOW.T0_INDEX] = 0;
+  return { t, time_src: src, t0_sample_index: PROTO.WINDOW.T0_INDEX, anchors_used: anchorsUsed };
+}
+function trajWrapDeg(d) { return ((d + 180) % 360 + 360) % 360 - 180; }
+function trajRotZVec(v, deg) {
+  if (!deg) return [v[0], v[1], v[2]];
+  const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  return [c * v[0] - s * v[1], s * v[0] + c * v[1], v[2]];
+}
+// [B176][R-04] 航向配置：meta 逐拍 > render_overrides > 逐拍 overrides > 会话默认
+function trajReadBaseCfg() {
+  let base = {};
+  try {
+    if (typeof localStorage !== "undefined") {
+      const raw = localStorage.getItem("nt_traj_cfg_v1");
+      if (raw) { const o = JSON.parse(raw); if (o && typeof o === "object") base = o; }
+    }
+  } catch (_) {}
+  if (typeof window !== "undefined" && window.TRAJ_CFG && typeof window.TRAJ_CFG === "object") {
+    base = Object.assign({}, base, window.TRAJ_CFG);
+  }
+  return base;
+}
+function trajCfgVal(obj, key, seq, rawSeq) {
+  if (!obj || typeof obj !== "object" || !(key in obj)) return undefined;
+  let v = obj[key];
+  if (v && typeof v === "object" && !Array.isArray(v)) {
+    if (seq != null && seq in v) v = v[seq];
+    else if (rawSeq != null && rawSeq in v) v = v[rawSeq];
+    else return undefined;
+  }
+  return v;
+}
+function trajResolveYawConfig(w) {
+  const meta = (w && w.meta) || {};
+  const seq = meta.seq != null ? String(meta.seq) : null;
+  const rawSeq = meta.rawSeq != null ? String(meta.rawSeq) : null;
+  const base = trajReadBaseCfg();
+  const ro = meta.render_overrides || (meta.cal && meta.cal.render_overrides) || {};
+  const shotCfg = meta.traj_cfg || {};
+  const ov = (base.overrides && typeof base.overrides === "object") ? base.overrides : {};
+  const perShot = Object.assign({}, base, ov[seq] || {}, ov[rawSeq] || {}, shotCfg);
+  const pick = name => {
+    if (name in meta && meta[name] != null) return meta[name];
+    const rv = trajCfgVal(ro, name, seq, rawSeq); if (rv !== undefined) return rv;
+    const sv = trajCfgVal(shotCfg, name, seq, rawSeq); if (sv !== undefined) return sv;
+    const bv = trajCfgVal(perShot, name, seq, rawSeq); if (bv !== undefined) return bv;
+    const ovs = ov[seq] || ov[rawSeq] || null;
+    if (ovs && ovs[name] !== undefined) return ovs[name];
+    return undefined;
+  };
+  let yaw = Number(pick("yaw_corr_deg"));
+  if (!Number.isFinite(yaw)) yaw = 0;
+  const auto = String(pick("auto_yaw") == null ? "" : pick("auto_yaw")).trim().toLowerCase();
+  return { yaw_corr_deg: yaw, auto_yaw: auto };
 }
 // 拍面法向朝向判定：以击球点 T0 的法向水平分量朝前（球场 +Y）为准。
 // 传感器 +Y 可能是拍面背面（不同板/握法/固件轴向），背面朝前时打开/关闭符号会整体反掉；
@@ -10495,7 +10779,11 @@ function faceSwingAngleIndex(n, v) {
   const s = cx * ax[0] + cy * ax[1] + cz * ax[2];
   return Math.atan2(s, c) * 180 / Math.PI;
 }
-const __shot3DCache = new WeakMap();
+let __shot3DCache = new WeakMap();
+function trajResetShotCaches() {
+  __shot3DCache = new WeakMap();
+  __faceMetricsCache = new WeakMap();
+}
 function shot3DWorldOf(w) {
   if (!w) return null;
   if (__shot3DCache.has(w)) return __shot3DCache.get(w);
@@ -10504,7 +10792,7 @@ function shot3DWorldOf(w) {
   if (s) __shot3DCache.set(w, s);
   return s;
 }
-const __faceMetricsCache = new WeakMap();
+let __faceMetricsCache = new WeakMap();
 // 首页 / 训练页 / 轨迹页共同基准：T0 拍面角与相对拍面角（拍面法向 vs T0 拍头速度方向）
 function faceMetricsAtT0(w) {
   if (!w) return { tilt: null, swing: null };
@@ -10534,6 +10822,111 @@ function faceMetricsAtT0(w) {
   return res;
 }
 
+// BE/FWD：只用拍杆相对握点姿态速度过零点（不依赖积分位移/绝对速度）
+function trajMarkersFromShaft(ts, shafts, minGapMs) {
+  minGapMs = minGapMs == null ? 100 : minGapMs;
+  const n = ts.length;
+  if (n < 6) return { fwdIdx: Math.max(0, n - 4), beIdx: Math.max(0, n - 5), fwdMs: ts[Math.max(0, n - 4)], beMs: ts[Math.max(0, n - 5)] };
+  let t0i = 0;
+  for (let i = 1; i < n; i++) if (Math.abs(ts[i]) < Math.abs(ts[t0i])) t0i = i;
+  const t0 = ts[t0i], tStart = ts[0], tEnd = ts[n - 1];
+  const m = Math.max(20, Math.round(tEnd - tStart) + 1);
+  const tu = new Array(m), sx0 = new Array(m), sy0 = new Array(m), sz0 = new Array(m);
+  let p = 0;
+  for (let j = 0; j < m; j++) {
+    const tj = tStart + j;
+    while (p < n - 2 && ts[p + 1] < tj) p++;
+    const t1 = ts[p], t2 = ts[p + 1];
+    const a = Math.max(0, Math.min(1, (tj - t1) / Math.max(1e-6, t2 - t1)));
+    tu[j] = tj;
+    sx0[j] = shafts[p][0] * (1 - a) + shafts[p + 1][0] * a;
+    sy0[j] = shafts[p][1] * (1 - a) + shafts[p + 1][1] * a;
+    sz0[j] = shafts[p][2] * (1 - a) + shafts[p + 1][2] * a;
+  }
+  function box(arr, r) {
+    const out = new Array(m); let sum = 0, cnt = 0;
+    for (let j = 0; j < m; j++) {
+      const lo = Math.max(0, j - r), hi = Math.min(m - 1, j + r);
+      sum = 0; cnt = 0;
+      for (let k = lo; k <= hi; k++) { sum += arr[k]; cnt++; }
+      out[j] = sum / cnt;
+    }
+    return out;
+  }
+  const sx = box(sx0, 20), sy = box(sy0, 20), sz = box(sz0, 20);
+  for (let j = 0; j < m; j++) {
+    const q = Math.hypot(sx[j], sy[j], sz[j]) || 1;
+    sx[j] /= q; sy[j] /= q; sz[j] /= q;
+  }
+  const dux = new Array(m), duy = new Array(m), duz = new Array(m);
+  for (let j = 0; j < m; j++) {
+    const a = Math.max(0, j - 1), b = Math.min(m - 1, j + 1);
+    const dt = Math.max(1, tu[b] - tu[a]) / 1000;
+    dux[j] = (sx[b] - sx[a]) / dt;
+    duy[j] = (sy[b] - sy[a]) / dt;
+    duz[j] = (sz[b] - sz[a]) / dt;
+  }
+  const duxs = box(dux, 10), duys = box(duy, 10), duzs = box(duz, 10);
+  function mrange(arr, a, b) {
+    let s = 0, c = 0;
+    for (let j = 0; j < m; j++) if (tu[j] >= a && tu[j] <= b) { s += arr[j]; c++; }
+    return c ? s / c : 0;
+  }
+  let fxm = 0, fym = 0;
+  for (let j = 0; j < m; j++) if (tu[j] >= t0 - 150 && tu[j] <= t0 + 60) { fxm += duxs[j]; fym += duys[j]; }
+  const fn = Math.hypot(fxm, fym);
+  const fx = fn > 1e-6 ? fxm / fn : 1, fy = fn > 1e-6 ? fym / fn : 0;
+  const vf = new Array(m), vu = new Array(m);
+  for (let j = 0; j < m; j++) { vf[j] = duxs[j] * fx + duys[j] * fy; vu[j] = duzs[j]; }
+  function nearIdx(t) {
+    let best = 0, bd = Infinity;
+    for (let j = 0; j < n; j++) { const d = Math.abs(ts[j] - t); if (d < bd) { bd = d; best = j; } }
+    return best;
+  }
+  const loT = Math.min(tStart + 40, t0 - 700), hiT = t0 - 80;
+  let jf = -1;
+  for (let j = 1; j < m; j++) {
+    const tj = tu[j];
+    if (tj < loT || tj > hiT) continue;
+    if (vf[j - 1] < 0 && vf[j] >= 0) {
+      const pre = mrange(vf, tj - 50, tj), post = mrange(vf, tj, tj + 90);
+      if (pre < 0 && post > 0.02) jf = j;
+    }
+  }
+  if (jf < 0) {
+    let bv = Infinity;
+    for (let j = 0; j < m; j++) if (tu[j] >= loT && tu[j] <= hiT && Math.abs(vf[j]) < bv) { bv = Math.abs(vf[j]); jf = j; }
+    if (jf < 0) jf = Math.max(1, Math.floor(m / 2));
+  }
+  const tFwd = tu[jf];
+  let fwdIdx = nearIdx(tFwd);
+  if (fwdIdx >= t0i) fwdIdx = Math.max(1, t0i - 1);
+  // BE：拍杆竖直上升速度 +→− 过零点，必须早于 FWD 且保持最小间隔
+  const beHi = tFwd - Math.max(20, minGapMs), beLo = tStart + 20;
+  let jb = -1;
+  for (let j = 1; j < m; j++) {
+    const tj = tu[j];
+    if (tj < beLo || tj > beHi) continue;
+    if (vu[j - 1] > 0 && vu[j] <= 0) {
+      let zmin = sz[j];
+      for (let k = j; k < m && tu[k] <= beHi; k++) zmin = Math.min(zmin, sz[k]);
+      if (sz[j] >= 0.20 && sz[j] - zmin >= 0.06) jb = j;
+    }
+  }
+  let beIdx;
+  if (jb >= 0) beIdx = nearIdx(tu[jb]);
+  else {
+    let bz = -2, bk = -1;
+    for (let j = 0; j < m; j++) if (tu[j] >= beLo && tu[j] <= beHi && sz[j] > bz) { bz = sz[j]; bk = j; }
+    beIdx = bk >= 0 ? nearIdx(tu[bk]) : Math.max(0, fwdIdx - 1);
+  }
+  if (beIdx >= fwdIdx) {
+    beIdx = nearIdx(Math.min(ts[beIdx], tFwd - Math.max(120, minGapMs * 1.2)));
+    if (beIdx >= fwdIdx) beIdx = Math.max(0, fwdIdx - 1);
+  }
+  return { fwdIdx, beIdx, fwdMs: ts[fwdIdx], beMs: ts[beIdx] };
+}
+
 // 每窗 396 样本 → 世界系握点/拍头/拍杆/拍面横轴/法向（step=2，198 帧）
 // 链路与 analysis/_analyze_200213.py 1:1：
 //   q_raw → 静止门 q_fix → 板级修正 → 球场朝向 q_wc → 世界系加速度
@@ -10542,13 +10935,16 @@ function faceMetricsAtT0(w) {
 function buildShot3DWorld(w) {
   if (!w || !w.meta || !w.meta.quat || !w.data || !w.data[0]) return null;
   const NS = PROTO.WINDOW.samples, NQ = PROTO.QUAT.count, G = 9.80665;
-  const qraw = w.meta.quat;
   const dev = String(w.meta.deviceName || w.meta.device_name || w.meta.dev
     || (($("devName") || {}).textContent || ""));
-  const is02 = dev.indexOf("Sensor_02") >= 0;
+  // [B176] 与 analysis/axis_fix.py 同步：01/02 板均绕 X 轴 180° 安装（12-31 实测）
+  const is02 = dev.indexOf("Sensor_02") >= 0 || dev.indexOf("Sensor_01") >= 0;
   const gripFlip = trajGripFlipped(w);
   // 全窗姿态与拍面角同源：qfix → 板级 → 握法 → 半球对齐 → SFLP 跳变缝合
   const qs = trajCorrectedQuats(w);
+  const qfMeta = trajQfixMeta(w);
+  const qfixDeg = qfMeta.deg || 0;
+  const resDeg = trajStitchResDeg(w);
 
   // 球场朝向：meta.q_wc > meta.court_cal.q_wc > 本机 COURT.q；缺失则回退单位阵
   const qwc0 = w.meta.q_wc
@@ -10557,12 +10953,35 @@ function buildShot3DWorld(w) {
   const qwcMissing = !(qwc0 && qwc0.length === 4);
   const qwcInv = qwcMissing ? [1, 0, 0, 0] : quatConj(qwc0);
 
-  // 世界系姿态 + 加速度 + 时间轴（宏观 120Hz / 微观 960Hz 分段）
-  const t = new Array(NS), aw = new Array(NS), qw = new Array(NS);
+  // [R-03] 真实时间轴（ms 相对 T0=idx186）
+  const timeAxis = trajTimeAxis(w);
+  const T = timeAxis.t;
+  const tSec = new Array(NS);
+  for (let i = 0; i < NS; i++) tSec[i] = T[i] / 1000;
+
+  // [R-04] 逐拍航向：显式配置 + auto90 吸附（T0 拍面法向指向球场 -Y）
+  const ycfg = trajResolveYawConfig(w);
+  let yawTotal = Number.isFinite(ycfg.yaw_corr_deg) ? ycfg.yaw_corr_deg : 0;
+  let autoSnap = 0;
+  if (ycfg.auto_yaw === "90snap") {
+    let n0 = [0, 1, 0];
+    try {
+      const qT0 = trajSampleQ(w, PROTO.WINDOW.T0_INDEX);
+      if (qT0) n0 = rotateVecByQuat(quatMul(qwcInv, qT0), [0, 1, 0]);
+    } catch (_) {}
+    n0 = trajRotZVec(n0, yawTotal);
+    const alpha = Math.atan2(n0[1], n0[0]) * 180 / Math.PI;
+    const dyaw = trajWrapDeg(-90 - alpha);
+    autoSnap = Math.round(dyaw / 90) * 90;
+    if (Object.is(autoSnap, -0)) autoSnap = 0;
+    yawTotal += autoSnap;
+  }
+  const yawSource = ycfg.auto_yaw === "90snap" ? "auto90"
+    : (Math.abs(yawTotal) > 1e-9 ? "manual" : "qwc_only");
+
+  // 世界系姿态 + 加速度（含航向修正）
+  const aw = new Array(NS), qw = new Array(NS);
   for (let i = 0; i < NS; i++) {
-    t[i] = i <= 137 ? -56/960 - (137-i)/120
-         : i <= 347 ? (i-186)/960
-         : 165.5/960 + (i-348)/120;
     const k0 = Math.min(quatKForIdx(i), NQ - 1);
     let qq = qs[k0];
     const i0 = idxForQuatK(k0);
@@ -10575,103 +10994,119 @@ function buildShot3DWorld(w) {
     const ax = w.data[0][i] * (gripFlip ? -1 : 1);
     const ay = w.data[1][i] * (is02 ? -1 : 1) * (gripFlip ? -1 : 1);
     const az = w.data[2][i] * (is02 ? -1 : 1);
-    const v = rotateVecByQuat(qwi, [ax, ay, az]);
+    let v = rotateVecByQuat(qwi, [ax, ay, az]);
+    if (yawTotal) v = trajRotZVec(v, yawTotal);
     aw[i] = [v[0] * G, v[1] * G, v[2] * G - G];
   }
 
-  // 梯形积分 v、p
-  const v = new Float64Array(NS * 3), p = new Float64Array(NS * 3);
-  for (let i = 0; i < NS - 1; i++) {
-    const dt = t[i+1] - t[i];
-    for (let c = 0; c < 3; c++) {
-      v[(i+1)*3+c] = v[i*3+c] + 0.5 * (aw[i+1][c] + aw[i][c]) * dt;
-      p[(i+1)*3+c] = p[i*3+c] + 0.5 * (v[(i+1)*3+c] + v[i*3+c]) * dt;
+  // QA/异常拦截：qfix_deg、-400~-150ms 世界系加速度均值、>15.9g 饱和计数
+  let asx = 0, asy = 0, asz = 0, acnt = 0, satCount = 0;
+  for (let i = 0; i < NS; i++) {
+    const tn = T[i];
+    if (tn >= -400 && tn <= -150) { asx += aw[i][0]; asy += aw[i][1]; asz += aw[i][2]; acnt++; }
+    const ab = Math.hypot(w.data[0][i], w.data[1][i], w.data[2][i]);
+    if (ab > 15.9) satCount++;
+  }
+  const accMean = acnt ? [asx / acnt, asy / acnt, asz / acnt] : [0, 0, 0];
+  const accMeanNorm = Math.hypot(accMean[0], accMean[1], accMean[2]);
+  // [R-02] qfix==0 或残余异常时禁止 IMU 二次积分；只允许 pose_only
+  const imuAllowed = (qfixDeg > 1e-6) && qfMeta.mode !== "none" && (accMeanNorm <= TRAJ_ACC_MEAN_MAX);
+
+  // 梯形积分 v、p（仅在重力对齐可信且残余均值正常时执行）
+  const p = new Float64Array(NS * 3);
+  let v0 = [0, 0, 0];
+  if (imuAllowed) {
+    const v = new Float64Array(NS * 3);
+    for (let i = 0; i < NS - 1; i++) {
+      const dt = tSec[i+1] - tSec[i];
+      for (let c = 0; c < 3; c++) {
+        v[(i+1)*3+c] = v[i*3+c] + 0.5 * (aw[i+1][c] + aw[i][c]) * dt;
+        p[(i+1)*3+c] = p[i*3+c] + 0.5 * (v[(i+1)*3+c] + v[i*3+c]) * dt;
+      }
     }
+    // 端点位移约束：正手由右向左 dp.x<0，反手相反
+    const side = w.meta.strokeFhBh && w.meta.strokeFhBh.side;
+    const sgn = side === "反手" ? 1 : -1;
+    const DP = [0.50 * sgn, 0.20, 0.35];
+    const span = Math.max(1e-6, tSec[NS-1] - tSec[0]);
+    v0 = [0, 1, 2].map(c => (DP[c] - p[(NS-1)*3+c]) / span);
   }
 
-  // 端点位移约束：正手由右向左 dp.x<0，反手相反
-  const side = w.meta.strokeFhBh && w.meta.strokeFhBh.side;
-  const sgn = side === "反手" ? 1 : -1;
-  const DP = [0.50 * sgn, 0.20, 0.35];
-  const span = t[NS-1] - t[0];
-  const v0 = [0, 1, 2].map(c => (DP[c] - p[(NS-1)*3+c]) / span);
+  const reasons = [];
+  if (qfMeta.mode === "inherited") reasons.push("qfix_inherited");
+  if (qfMeta.mode === "retry") reasons.push("qfix_retry_static");
+  if (qfMeta.mode === "none" || qfixDeg <= 1e-6) reasons.push("qfix_missing_static");
+  if (accMeanNorm > TRAJ_ACC_MEAN_MAX) reasons.push("acc_residual_high");
+  if (!imuAllowed) reasons.push("fallback_pose_only");
+  if (timeAxis.time_src === "nominal") reasons.push("time_nominal_fallback");
+  const degradeReason = reasons.join(",");
 
-  const out = { grip: [], head: [], shaft: [], width: [], normal: [], t: [], qwcMissing };
+  const fwdSign = trajNormalForwardSign(w);
+  const out = {
+    grip: [], head: [], shaft: [], width: [], normal: [], t: [],
+    schema_version: TRAJ_SCHEMA_VERSION,
+    L_HOOP: TRAJ_GEOM.L_HOOP, L_TIP: TRAJ_GEOM.L_TIP,
+    L_SWEET: TRAJ_GEOM.L_SWEET, WRIST_TO_PALM: TRAJ_GEOM.WRIST_TO_PALM,
+    qwcMissing,
+    seq: w.meta.seq != null ? w.meta.seq : null,
+    qfixDeg, qfix_deg: Math.round(qfixDeg * 1000) / 1000,
+    qfix_source: qfMeta.mode,
+    qfix_source_seq: qfMeta.sourceSeq != null ? qfMeta.sourceSeq : null,
+    res_deg: Math.round(resDeg * 1000) / 1000,
+    accMean400_150: accMean, accMeanNorm400_150: accMeanNorm,
+    acc_residual: Math.round(accMeanNorm * 1000) / 1000,
+    satCount159g: satCount,
+    imuIntegrationDisabled: !imuAllowed,
+    imu_integration_ok: imuAllowed,
+    grip_src: imuAllowed ? "imu_integrated" : "pose_only",
+    yaw_corr_deg: Math.round(yawTotal * 100) / 100,
+    yaw_source: yawSource,
+    auto_yaw: ycfg.auto_yaw,
+    yaw_auto_snap_deg: autoSnap,
+    norm_forward_sign: fwdSign,
+    time_src: timeAxis.time_src,
+    time_anchors_used: timeAxis.anchors_used,
+    degrade_reason: degradeReason
+  };
   for (let i = 0; i < NS; i += 2) {
-    const sh = rotateVecByQuat(qw[i], [0, 0, -1]);
-    const wd = rotateVecByQuat(qw[i], [1, 0, 0]);
-    const nm = rotateVecByQuat(qw[i], [0, 1, 0]);
-    const dt0 = t[i] - t[0];
-    const g = [p[i*3] + dt0*v0[0], p[i*3+1] + dt0*v0[1], p[i*3+2] + dt0*v0[2]];
+    let sh = rotateVecByQuat(qw[i], [0, 0, -1]);
+    let wd = rotateVecByQuat(qw[i], [1, 0, 0]);
+    let nm = rotateVecByQuat(qw[i], [0, 1, 0]);
+    if (yawTotal) {
+      sh = trajRotZVec(sh, yawTotal);
+      wd = trajRotZVec(wd, yawTotal);
+      nm = trajRotZVec(nm, yawTotal);
+    }
+    if (fwdSign < 0) {
+      wd = wd.map(v => -v);
+      nm = nm.map(v => -v);
+    }
+    const dt0 = tSec[i] - tSec[0];
+    const g = imuAllowed
+      ? [p[i*3] + dt0*v0[0], p[i*3+1] + dt0*v0[1], p[i*3+2] + dt0*v0[2]]
+      : [0, 0, 0];
     out.grip.push(g);
-    out.head.push([g[0] + 0.7*sh[0], g[1] + 0.7*sh[1], g[2] + 0.7*sh[2]]);
+    out.head.push([g[0] + TRAJ_GEOM.L_TIP*sh[0], g[1] + TRAJ_GEOM.L_TIP*sh[1], g[2] + TRAJ_GEOM.L_TIP*sh[2]]);
     out.shaft.push(sh);
     out.width.push(wd);
     out.normal.push(nm);
-    out.t.push(Math.round(t[i] * 10000) / 10);   // ms，精确到 0.1ms
+    out.t.push(Math.round(T[i] * 10) / 10);   // ms，精确到 0.1ms
   }
-  // 法向朝向统一：若 T0 处拍面法向水平朝后，整拍翻转法向与面内横轴（绕拍柄 180°），
-  // 与 faceDegCourtAt 的有符号拍面角保持完全一致（+Z = 打开）
-  if (trajNormalForwardSign(w) < 0) {
-    for (let k = 0; k < out.normal.length; k++) {
-      out.normal[k] = out.normal[k].map(v => -v);
-      out.width[k] = out.width[k].map(v => -v);
-    }
-  }
+  let t0Arr = 0;
+  for (let k = 1; k < out.t.length; k++) if (Math.abs(out.t[k]) < Math.abs(out.t[t0Arr])) t0Arr = k;
+  out.t0Index = t0Arr;
+  out.t0SampleIndex = PROTO.WINDOW.T0_INDEX;
 
-  // 前挥起点：QM.phase 的换向点 kMin，映射到轨迹采样点
-  out.fwdStartIndex = null;
-  out.fwdStartMs = null;
-  try {
-    const t0i = Number.isFinite(w.meta.t0Index) ? w.meta.t0Index : 186;
-    const ph = QM.phase(w, t0i);
-    if (ph) {
-      const iStart = Math.max(0, Math.min(NS - 1, idxForQuatK(ph.kMin)));
-      const targetT = t[iStart] * 1000;
-      let best = 0, bd = Infinity;
-      for (let j = 0; j < out.t.length; j++) {
-        const d = Math.abs(out.t[j] - targetT);
-        if (d < bd) { bd = d; best = j; }
-      }
-      out.fwdStartIndex = best;
-      out.fwdStartMs = out.t[best];
-    }
-  } catch (_) {}
   // 击球音色：打框窗 -> frame（“铛”），其余 -> sweet（“嘭”）
   const frameHitQc = !!((w.meta && w.meta.frame && w.meta.frame.hit) ||
                        (w.qc && w.qc.code === QC.FAIL_FRAME_HIT));
   out.hitType = frameHitQc ? "frame" : "sweet";
-  // 拉拍结束点：拍杆竖直分量最后一个显著峰值（与轨迹页同算法，首页/轨迹页共用）
-  out.beIndex = null;
-  out.beMs = null;
-  {
-    const n = out.t.length;
-    const zs = new Array(n);
-    for (let i = 0; i < n; i++) {
-      const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1);
-      zs[i] = out.shaft[i][2] * 0.5 + out.shaft[a][2] * 0.25 + out.shaft[b][2] * 0.25;
-    }
-    const t0i = out.t.reduce((best, tv, i) => Math.abs(tv) < Math.abs(out.t[best]) ? i : best, 0);
-    let lo = 0;
-    while (lo < t0i && out.t[lo] < out.t[t0i] - 800) lo++;
-    let hi = t0i;
-    while (hi < n - 1 && out.t[hi] < out.t[t0i] - 60) hi++;
-    const dtf = n > 1 ? out.t[1] - out.t[0] : 16.7;
-    const span = Math.max(3, Math.round(250 / Math.max(8, dtf)));
-    let best = -1;
-    for (let k = Math.max(1, lo); k < Math.min(n - 1, hi); k++) {
-      if (zs[k] >= zs[k-1] && zs[k] >= zs[k+1]) {
-        let mn = zs[k];
-        for (let j = k + 1; j < Math.min(n, k + span); j++) mn = Math.min(mn, zs[j]);
-        if (zs[k] - mn > 0.05) best = k;
-      }
-    }
-    if (best < 0) {
-      let mz = -2;
-      for (let k = lo; k <= hi; k++) if (zs[k] > mz) { mz = zs[k]; best = k; }
-    }
-    if (best >= 0) { out.beIndex = best; out.beMs = out.t[best]; }
-  }
+  // BE/FWD：拍杆相对握点姿态速度过零点（不再依赖积分位移/绝对速度）
+  const mk = trajMarkersFromShaft(out.t, out.shaft, 100);
+  out.fwdStartIndex = mk.fwdIdx;
+  out.fwdStartMs = mk.fwdMs;
+  out.beIndex = mk.beIdx;
+  out.beMs = mk.beMs;
   return out.grip.length >= 12 ? out : null;
 }
 
@@ -10909,6 +11344,20 @@ function trajCreateIframe() {
     else if (d.type === "trajPick") trajPickIndex(d.id);
     else if (d.type === "trajFavPick") trajOpenFavorite(d.id);
     else if (d.type === "trajFavToggle") trajFavToggle();
+    else if (d.type === "trajSetYawCfg") {
+      try {
+        let cfg = {};
+        try { cfg = JSON.parse(localStorage.getItem("nt_traj_cfg_v1") || "{}") || {}; } catch (_) {}
+        if (d.yaw_corr_deg != null && Number.isFinite(Number(d.yaw_corr_deg))) cfg.yaw_corr_deg = Number(d.yaw_corr_deg);
+        if (d.auto_yaw != null) cfg.auto_yaw = String(d.auto_yaw);
+        localStorage.setItem("nt_traj_cfg_v1", JSON.stringify(cfg));
+      } catch (_) {}
+      trajResetShotCaches();
+      if (trajShownWindow) {
+        const shot = trajLoadShot(trajShownWindow, trajSource, trajSelectedId);
+        if (!shot) log("[轨迹] 航向配置更新后无法重建轨迹", "log-warn");
+      }
+    }
   });
   return trajIframe;
 }

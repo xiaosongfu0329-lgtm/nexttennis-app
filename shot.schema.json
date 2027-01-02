@@ -1,0 +1,76 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "nexttennis/shot.schema.json",
+  "title": "Nexttennis App/AR 同源轨迹 shot 契约",
+  "description": "R-01 统一轨迹数据契约。App 轨迹页渲染只读取本对象字段，不再自行用长度常量重算或隐式修改姿态。App 不处理视频，contact_ball/t0_video 仅保留可选字段用于与 AR 数据兼容。",
+  "type": "object",
+  "required": [
+    "t", "grip", "head", "shaft", "width", "normal",
+    "fwdStartIndex", "beIndex", "t0Index",
+    "L_HOOP", "L_TIP", "L_SWEET", "WRIST_TO_PALM",
+    "grip_src", "yaw_corr_deg", "yaw_source",
+    "qfix_deg", "res_deg", "acc_residual",
+    "imu_integration_ok", "degrade_reason", "schema_version"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0", "description": "契约版本；缺失时 App 按旧版兼容口径读取并显示警告" },
+    "t": {
+      "type": "array", "minItems": 12,
+      "items": { "type": "number", "description": "相对 T0 的时间 ms（T0=0；优先硬件时间戳，缺失时名义分段公式）" }
+    },
+    "grip": { "$ref": "#/definitions/vec3Array", "description": "握点/腕点轨迹（m，球场系）" },
+    "head": { "$ref": "#/definitions/vec3Array", "description": "拍头轨迹（m，球场系，= grip + L_TIP * shaft）" },
+    "shaft": { "$ref": "#/definitions/vec3Array", "description": "拍柄→拍头单位向量" },
+    "width": { "$ref": "#/definitions/vec3Array", "description": "拍面内横轴单位向量" },
+    "normal": { "$ref": "#/definitions/vec3Array", "description": "拍面法向单位向量（App 朝向符号已统一：+Z=打开；法向/横轴可能按 norm_forward_sign 整体翻转 180°）" },
+    "fwdStartIndex": { "type": "integer", "minimum": 0, "description": "前挥起点在 shot 数组中的索引" },
+    "beIndex": { "type": "integer", "minimum": 0, "description": "拉拍结束在 shot 数组中的索引" },
+    "t0Index": { "type": "integer", "minimum": 0, "description": "T0=0 在 shot 数组中的索引（步长 2 下为 93）" },
+    "L_HOOP": { "const": 0.63, "description": "握点→拍框中心长度 m" },
+    "L_TIP": { "const": 0.70, "description": "握点→拍头长度 m（App head 使用 0.70）" },
+    "L_SWEET": { "const": 0.555, "description": "握点→甜区长度 m" },
+    "WRIST_TO_PALM": { "const": 0.0, "description": "腕点→掌心修正 m" },
+    "grip_src": {
+      "type": "string",
+      "enum": ["video_wrist", "imu_integrated", "pose_only"],
+      "description": "握点来源；App 不处理视频，只会输出 imu_integrated 或 pose_only"
+    },
+    "yaw_corr_deg": { "type": "number", "description": "绕球场 +Z 的额外航向修正（度）" },
+    "yaw_source": { "type": "string", "enum": ["manual", "auto90", "qwc_only"] },
+    "auto_yaw": { "type": "string", "description": "配置的自动航向模式，如 90snap" },
+    "yaw_auto_snap_deg": { "type": "number", "description": "自动吸附实际增加的 90° 倍数" },
+    "qfix_deg": { "type": "number", "minimum": 0, "description": "重力对齐四元数旋转角（度）" },
+    "qfix_source": { "type": "string", "enum": ["static", "inherited", "retry", "none"] },
+    "qfix_source_seq": { "type": ["integer", "string", "null"], "description": "继承 qfix 时的来源 seq" },
+    "res_deg": { "type": "number", "minimum": 0, "description": "SFLP 姿态缝合最大单步残差（度）" },
+    "acc_residual": { "type": "number", "minimum": 0, "description": "-400~-150ms 残余加速度均值范数（m/s²）" },
+    "acc_mean_400_150": { "$ref": "#/definitions/vec3", "description": "残余加速度均值向量（m/s²）" },
+    "imu_integration_ok": { "type": "boolean", "description": "是否允许/执行了 IMU 握点积分" },
+    "imuIntegrationDisabled": { "type": "boolean", "description": "兼容旧字段：= !imu_integration_ok" },
+    "degrade_reason": {
+      "type": "string",
+      "description": "降级/提示原因码，逗号分隔。至少覆盖 qfix_missing_static、acc_residual_high、qfix_inherited、video_wrist_used、fallback_pose_only、time_nominal_fallback；另含 qfix_retry_static"
+    },
+    "time_src": { "type": "string", "enum": ["hw_ts", "hw_anchor", "nominal"] },
+    "time_anchors_used": { "type": ["object", "null"], "description": "实际采用的时间戳锚点统计（Hz/总时长）" },
+    "norm_forward_sign": { "type": "integer", "enum": [-1, 1], "description": "拍面法向朝向翻转符号" },
+    "qwcMissing": { "type": "boolean" },
+    "hitType": { "type": "string", "enum": ["sweet", "frame"] },
+    "fwdStartMs": { "type": "number" },
+    "beMs": { "type": "number" },
+    "seq": { "type": ["integer", "string", "null"] },
+    "contact_ball": { "type": ["array", "object", "null"], "description": "可选；配对视频触球点（App 不处理视频，不生成）" },
+    "t0_video": { "type": ["number", "null"], "description": "可选；配对视频 T0 秒（App 不处理视频，不生成）" }
+  },
+  "definitions": {
+    "vec3": {
+      "type": "array", "minItems": 3, "maxItems": 3,
+      "items": { "type": "number" }
+    },
+    "vec3Array": {
+      "type": "array", "minItems": 12,
+      "items": { "$ref": "#/definitions/vec3" }
+    }
+  },
+  "additionalProperties": true
+}

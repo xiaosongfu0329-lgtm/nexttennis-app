@@ -1,9 +1,10 @@
 // Nexttennis V101 Service Worker — app shell cache for offline PWA
-const CACHE = "nexttennis-v114";  // v114：B175 T1 首页四项与拍面角口径统一（速度 --、甜区 7.2、击球时机、拍面角同链）
+const CACHE = "nexttennis-v115";  // v115：B176 App 轨迹页 R-01~R-10 改造（shot 契约、降级徽标、真实时间轴、航向、捕获接口、QA 面板、回归工具）
 const SHELL = [
   "./",
   "./index.html",
   "./traj3d.html",
+  "./shot.schema.json",
   "./training.html",
   "./training.html?embed=1&v=20261220a",
   "./training.html?embed=1&v=20261220b",
